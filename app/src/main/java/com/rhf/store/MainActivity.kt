@@ -1,8 +1,6 @@
 package com.rhf.store
 
-import android.app.Activity
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -12,6 +10,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -19,12 +29,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -34,9 +47,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,7 +61,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,11 +69,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -98,7 +110,7 @@ data class ProductItem(
     val name: String,
     val code: String,
     val price: Double,
-    val unit: String, // "حبة" أو "درزن"
+    val unit: String,
     val imageBase64: String = "",
     val imageUrl: String = ""
 )
@@ -121,7 +133,9 @@ class MainActivity : ComponentActivity() {
             val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
             var isDark by rememberSaveable { mutableStateOf(prefs.getBoolean("dark_mode", true)) }
-            var accentId by rememberSaveable { mutableStateOf(prefs.getString("accent", AccentPreset.GOLD.id) ?: AccentPreset.GOLD.id) }
+            var accentId by rememberSaveable {
+                mutableStateOf(prefs.getString("accent", AccentPreset.GOLD.id) ?: AccentPreset.GOLD.id)
+            }
             var isArabic by rememberSaveable { mutableStateOf(prefs.getBoolean("is_arabic", true)) }
             var syncUrl by rememberSaveable {
                 mutableStateOf(prefs.getString("sync_url", DEFAULT_SYNC_URL) ?: DEFAULT_SYNC_URL)
@@ -229,6 +243,26 @@ private fun RhfCatalogApp(
 
     var fullScreenProduct by remember { mutableStateOf<ProductItem?>(null) }
 
+    // إخفاء الإشعار تلقائياً بعد 3 ثوانٍ بدون الحاجة لضغط X
+    LaunchedEffect(statusMessage) {
+        if (statusMessage != null) {
+            delay(3000)
+            statusMessage = null
+        }
+    }
+
+    // دوران أيقونة المزامنة أثناء التحديث
+    val syncTransition = rememberInfiniteTransition(label = "sync_spin")
+    val syncRotation by syncTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sync_rotation"
+    )
+
     fun syncFromGitHub() {
         val urlToFetch = syncUrl.trim()
         if (urlToFetch.isEmpty()) {
@@ -259,7 +293,6 @@ private fun RhfCatalogApp(
         }
     }
 
-    // الرجوع بالإيماءات خطوة بخطوة بدون خروج مفاجئ
     BackHandler(enabled = fullScreenProduct != null || screen != AppScreen.HOME) {
         when {
             fullScreenProduct != null -> fullScreenProduct = null
@@ -272,6 +305,30 @@ private fun RhfCatalogApp(
     }
 
     val headerColor = if (isDark) MaterialTheme.colorScheme.surface else accent.color
+
+    val homeInteraction = remember { MutableInteractionSource() }
+    val homePressed by homeInteraction.collectIsPressedAsState()
+    val homeScale by animateFloatAsState(
+        targetValue = if (homePressed) 0.90f else 1f,
+        animationSpec = tween(120, easing = FastOutSlowInEasing),
+        label = "home_scale"
+    )
+
+    val syncInteraction = remember { MutableInteractionSource() }
+    val syncPressed by syncInteraction.collectIsPressedAsState()
+    val syncScale by animateFloatAsState(
+        targetValue = if (syncPressed) 0.93f else 1f,
+        animationSpec = tween(120, easing = FastOutSlowInEasing),
+        label = "sync_scale"
+    )
+
+    val settingsInteraction = remember { MutableInteractionSource() }
+    val settingsPressed by settingsInteraction.collectIsPressedAsState()
+    val settingsScale by animateFloatAsState(
+        targetValue = if (settingsPressed) 0.90f else 1f,
+        animationSpec = tween(120, easing = FastOutSlowInEasing),
+        label = "settings_scale"
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -323,11 +380,13 @@ private fun RhfCatalogApp(
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // الرئيسية (ضغطة مطولة تفتح الإدارة بالرقم السري 0580)
                     Column(
                         modifier = Modifier
+                            .scale(homeScale)
                             .clip(RoundedCornerShape(14.dp))
                             .combinedClickable(
+                                interactionSource = homeInteraction,
+                                indication = null,
                                 onClick = {
                                     selectedCategoryId = null
                                     screen = AppScreen.HOME
@@ -355,31 +414,35 @@ private fun RhfCatalogApp(
                         )
                     }
 
-                    // زر المزامنة البارز كما في البداية
                     Surface(
                         color = accent.color,
                         shape = RoundedCornerShape(16.dp),
                         shadowElevation = 6.dp,
                         modifier = Modifier
+                            .scale(syncScale)
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable(enabled = !isSyncing) { syncFromGitHub() }
+                            .clickable(
+                                interactionSource = syncInteraction,
+                                indication = null,
+                                enabled = !isSyncing
+                            ) { syncFromGitHub() }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(Icons.Default.Sync, contentDescription = null, tint = Color.White)
-                            }
+                            Icon(
+                                Icons.Default.Sync,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f)
+                            )
                             Text(
-                                text = if (isArabic) "مزامنة" else "Sync",
+                                text = if (isSyncing)
+                                    (if (isArabic) "جاري المزامنة..." else "Syncing...")
+                                else
+                                    (if (isArabic) "مزامنة" else "Sync"),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
@@ -387,11 +450,14 @@ private fun RhfCatalogApp(
                         }
                     }
 
-                    // الإعدادات
                     Column(
                         modifier = Modifier
+                            .scale(settingsScale)
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { screen = AppScreen.SETTINGS }
+                            .clickable(
+                                interactionSource = settingsInteraction,
+                                indication = null
+                            ) { screen = AppScreen.SETTINGS }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -426,85 +492,81 @@ private fun RhfCatalogApp(
                         .fillMaxWidth()
                         .padding(top = 10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = statusMessage!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { statusMessage = null },
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                    }
+                    Text(
+                        text = statusMessage!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
                 }
             }
 
-            when (screen) {
-                AppScreen.HOME -> HomeView(
-                    data = storeData,
-                    accent = accent,
-                    isArabic = isArabic,
-                    searchQuery = searchQuery,
-                    onSearchChange = { searchQuery = it },
-                    onOpenCategory = { catId ->
-                        selectedCategoryId = catId
-                        screen = AppScreen.CATEGORY
-                    },
-                    onOpenImage = { fullScreenProduct = it }
-                )
-
-                AppScreen.CATEGORY -> {
-                    val cat = storeData.categories.firstOrNull { it.id == selectedCategoryId }
-                    CategoryProductsView(
-                        category = cat,
-                        products = storeData.products.filter { it.categoryId == selectedCategoryId },
+            AnimatedContent(
+                targetState = screen,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(160))
+                },
+                label = "screen_transition",
+                modifier = Modifier.fillMaxSize()
+            ) { targetScreen ->
+                when (targetScreen) {
+                    AppScreen.HOME -> HomeView(
+                        data = storeData,
                         accent = accent,
                         isArabic = isArabic,
+                        searchQuery = searchQuery,
+                        onSearchChange = { searchQuery = it },
+                        onOpenCategory = { catId ->
+                            selectedCategoryId = catId
+                            screen = AppScreen.CATEGORY
+                        },
                         onOpenImage = { fullScreenProduct = it }
                     )
-                }
 
-                AppScreen.SETTINGS -> SettingsView(
-                    isDark = isDark,
-                    onToggleDark = onToggleDark,
-                    accent = accent,
-                    onSelectAccent = onSelectAccent,
-                    isArabic = isArabic,
-                    onToggleLanguage = onToggleLanguage,
-                    lastSync = storeData.lastSync
-                )
-
-                AppScreen.ADMIN -> AdminView(
-                    context = context,
-                    data = storeData,
-                    syncUrl = syncUrl,
-                    isArabic = isArabic,
-                    accent = accent,
-                    onSaveSyncUrl = {
-                        onSaveSyncUrl(it)
-                        val updated = storeData.copy(syncUrl = it.trim())
-                        saveLocalStore(context, updated)
-                        storeData = updated
-                        statusMessage = if (isArabic) "تم حفظ رابط المزامنة" else "Sync URL saved"
-                    },
-                    onUpdateData = { updated ->
-                        saveLocalStore(context, updated)
-                        storeData = updated
-                        statusMessage = if (isArabic) "تم حفظ التعديلات محلياً" else "Changes saved locally"
+                    AppScreen.CATEGORY -> {
+                        val cat = storeData.categories.firstOrNull { it.id == selectedCategoryId }
+                        CategoryProductsView(
+                            category = cat,
+                            products = storeData.products.filter { it.categoryId == selectedCategoryId },
+                            accent = accent,
+                            isArabic = isArabic,
+                            onOpenImage = { fullScreenProduct = it }
+                        )
                     }
-                )
+
+                    AppScreen.SETTINGS -> SettingsView(
+                        isDark = isDark,
+                        onToggleDark = onToggleDark,
+                        accent = accent,
+                        onSelectAccent = onSelectAccent,
+                        isArabic = isArabic,
+                        onToggleLanguage = onToggleLanguage,
+                        lastSync = storeData.lastSync
+                    )
+
+                    AppScreen.ADMIN -> AdminView(
+                        context = context,
+                        data = storeData,
+                        syncUrl = syncUrl,
+                        isArabic = isArabic,
+                        accent = accent,
+                        onSaveSyncUrl = {
+                            onSaveSyncUrl(it)
+                            val updated = storeData.copy(syncUrl = it.trim())
+                            saveLocalStore(context, updated)
+                            storeData = updated
+                            statusMessage = if (isArabic) "تم حفظ رابط المزامنة" else "Sync URL saved"
+                        },
+                        onUpdateData = { updated, msg ->
+                            saveLocalStore(context, updated)
+                            storeData = updated
+                            statusMessage = msg
+                        }
+                    )
+                }
             }
         }
     }
 
-    // نافذة الرقم السري للإدارة
     if (showPinDialog) {
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
@@ -519,7 +581,7 @@ private fun RhfCatalogApp(
                         },
                         label = { Text(if (isArabic) "الرقم السري" else "PIN") },
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true
                     )
                     if (pinError) {
@@ -551,11 +613,9 @@ private fun RhfCatalogApp(
         )
     }
 
-    // عارض الصور بالدقة الأصلية مع تكبير وتصغير
     fullScreenProduct?.let { product ->
         FullScreenImageDialog(
             product = product,
-            isArabic = isArabic,
             onDismiss = { fullScreenProduct = null }
         )
     }
@@ -801,7 +861,6 @@ private fun ProductCard(
 @Composable
 private fun FullScreenImageDialog(
     product: ProductItem,
-    isArabic: Boolean,
     onDismiss: () -> Unit
 ) {
     val bitmap = remember(product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
@@ -889,27 +948,81 @@ private fun SettingsView(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onToggleDark(!isDark) }
                 ) {
-                    Text(if (isArabic) "الوضع الداكن (Dark Mode)" else "Dark Mode", fontWeight = FontWeight.SemiBold)
-                    Switch(checked = isDark, onCheckedChange = onToggleDark)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            if (isDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                            contentDescription = null,
+                            tint = accent.color
+                        )
+                        Text(
+                            if (isArabic) "الوضع الداكن" else "Dark Mode",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (isDark) (if (isArabic) "مفعّل" else "ON") else (if (isArabic) "فاتح" else "OFF"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onToggleLanguage(!isArabic) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.Language, contentDescription = null, tint = accent.color)
+                        Text(if (isArabic) "اللغة" else "Language", fontWeight = FontWeight.Bold)
+                        Text(
+                            if (isArabic) "العربية" else "English",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
         }
 
         item {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (isArabic) "تخصيص الألوان" else "Accent Color", fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(if (isArabic) "تخصيص الألوان" else "Accent Color", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         AccentPreset.entries.forEach { preset ->
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(preset.color)
                                     .clickable { onSelectAccent(preset) },
@@ -926,21 +1039,15 @@ private fun SettingsView(
         }
 
         item {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Row(
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+            ) {
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(if (isArabic) "لغة التطبيق (العربية)" else "Language (Arabic)", fontWeight = FontWeight.SemiBold)
-                    Switch(checked = isArabic, onCheckedChange = onToggleLanguage)
-                }
-            }
-        }
-
-        item {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (isArabic) "معلومات التطبيق" else "App Info", fontWeight = FontWeight.Bold)
                     Text("${if (isArabic) "الإصدار" else "Version"}: v1.0.0")
                     if (lastSync.isNotBlank()) {
@@ -965,14 +1072,19 @@ private fun AdminView(
     isArabic: Boolean,
     accent: AccentPreset,
     onSaveSyncUrl: (String) -> Unit,
-    onUpdateData: (StoreData) -> Unit
+    onUpdateData: (StoreData, String) -> Unit
 ) {
     var urlText by remember(syncUrl) { mutableStateOf(syncUrl) }
+    var categoryName by remember { mutableStateOf("") }
+    var subcategoryName by remember { mutableStateOf("عام") }
+
     var nameText by remember { mutableStateOf("") }
     var codeText by remember { mutableStateOf("") }
     var priceText by remember { mutableStateOf("") }
     var selectedUnit by remember { mutableStateOf("حبة") }
-    var selectedCatId by remember { mutableStateOf(data.categories.firstOrNull()?.id ?: "") }
+    var selectedCatId by remember(data.categories) {
+        mutableStateOf(data.categories.firstOrNull()?.id ?: "")
+    }
     var pickedBase64 by remember { mutableStateOf("") }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -1005,6 +1117,59 @@ private fun AdminView(
 
         item {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (isArabic) "إضافة قسم أو تصنيف جديد" else "Add Category", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = categoryName,
+                        onValueChange = { categoryName = it },
+                        label = { Text(if (isArabic) "اسم القسم الرئيسي" else "Category Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = subcategoryName,
+                        onValueChange = { subcategoryName = it },
+                        label = { Text(if (isArabic) "التصنيف الفرعي (اختياري)" else "Subcategory") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Button(
+                        onClick = {
+                            val cleanCat = categoryName.trim()
+                            if (cleanCat.isBlank()) return@Button
+                            val sub = subcategoryName.trim().ifBlank { "عام" }
+                            val existingIdx = data.categories.indexOfFirst { it.name == cleanCat }
+                            val updatedCats = if (existingIdx >= 0) {
+                                data.categories.toMutableList().apply {
+                                    val old = this[existingIdx]
+                                    val mergedSubs = (old.subcategories + sub).distinct()
+                                    this[existingIdx] = old.copy(subcategories = mergedSubs)
+                                }
+                            } else {
+                                data.categories + CategoryItem(
+                                    id = "cat_${System.currentTimeMillis()}",
+                                    name = cleanCat,
+                                    subcategories = listOf(sub)
+                                )
+                            }
+                            val targetCat = updatedCats.first { it.name == cleanCat }
+                            selectedCatId = targetCat.id
+                            onUpdateData(
+                                data.copy(categories = updatedCats),
+                                if (isArabic) "تمت إضافة القسم بنجاح ✅" else "Category saved ✅"
+                            )
+                            categoryName = ""
+                            subcategoryName = "عام"
+                        }
+                    ) {
+                        Text(if (isArabic) "إضافة القسم" else "Save Category")
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (isArabic) "إضافة منتج جديد" else "Add Product", fontWeight = FontWeight.Bold)
                     OutlinedTextField(
@@ -1023,7 +1188,7 @@ private fun AdminView(
                         value = priceText,
                         onValueChange = { priceText = it },
                         label = { Text(if (isArabic) "السعر" else "Price") },
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -1063,10 +1228,11 @@ private fun AdminView(
                             val price = priceText.toDoubleOrNull() ?: 0.0
                             val catId = selectedCatId.ifBlank { data.categories.firstOrNull()?.id ?: "cat_default" }
                             if (nameText.isBlank()) return@Button
+                            val catSub = data.categories.firstOrNull { it.id == catId }?.subcategories?.firstOrNull() ?: "عام"
                             val newProd = ProductItem(
                                 id = "p_${System.currentTimeMillis()}",
                                 categoryId = catId,
-                                subcategory = "عام",
+                                subcategory = catSub,
                                 name = nameText.trim(),
                                 code = codeText.trim(),
                                 price = price,
@@ -1074,7 +1240,10 @@ private fun AdminView(
                                 imageBase64 = pickedBase64
                             )
                             val updated = data.copy(products = data.products + newProd)
-                            onUpdateData(updated)
+                            onUpdateData(
+                                updated,
+                                if (isArabic) "تم حفظ المنتج وتحديث products.json ✅" else "Product saved ✅"
+                            )
                             nameText = ""
                             codeText = ""
                             priceText = ""
