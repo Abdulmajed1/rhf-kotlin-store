@@ -60,7 +60,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1346,24 +1345,25 @@ private fun ProductTile(
     val bitmap = remember(product.id, product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
     val canOpenImage = bitmap != null || product.imageUrl.isNotBlank()
     val isDozen = product.unit == "درزن"
-    val unitText = if (isDozen) {
-        if (isArabic) "درزن" else "Dozen"
+    val labelText = if (isDozen) {
+        if (isArabic) "سعر الدرزن" else "Dozen price"
     } else {
-        if (isArabic) "حبة" else "Piece"
+        if (isArabic) "سعر الحبة" else "Piece price"
     }
+    val pieceLabelText = if (isArabic) "سعر الحبة" else "Piece price"
     val priceText = formatCleanPrice(product.price)
     val currencyText = if (isArabic) "ريال" else "SAR"
     val piecePriceText = if (isDozen && product.price > 0.0) formatCleanPrice(product.price / 12.0) else null
 
     val basePriceSp = (if (layoutMode == LayoutMode.LIST) 20f else if (layoutMode == LayoutMode.GRID_5) 13f else 18f) * fontScale.factor
-    val piecePriceSp = (basePriceSp * 0.78f).coerceAtLeast(if (layoutMode == LayoutMode.GRID_5) 11f else 13f)
+    val piecePriceSp = (basePriceSp - 3f).coerceAtLeast(if (layoutMode == LayoutMode.GRID_5) 10f else 12f)
 
     val priceAnnotated = buildAnnotatedString {
-        withStyle(SpanStyle(fontSize = basePriceSp.sp, fontWeight = FontWeight.ExtraBold)) {
-            append(priceText)
+        withStyle(SpanStyle(fontSize = (basePriceSp * 0.90f).sp, fontWeight = FontWeight.Bold)) {
+            append("$labelText ")
         }
-        withStyle(SpanStyle(fontSize = (basePriceSp * 0.92f).sp, fontWeight = FontWeight.Bold)) {
-            append(" $currencyText • $unitText")
+        withStyle(SpanStyle(fontSize = basePriceSp.sp, fontWeight = FontWeight.ExtraBold)) {
+            append("$priceText $currencyText")
         }
     }
 
@@ -1407,7 +1407,7 @@ private fun ProductTile(
                     Text(text = priceAnnotated, color = accent.color)
                     if (piecePriceText != null) {
                         Text(
-                            text = if (isArabic) "الحبة: $piecePriceText $currencyText" else "Pc: $piecePriceText $currencyText",
+                            text = "$pieceLabelText $piecePriceText $currencyText",
                             fontSize = piecePriceSp.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = accent.color
@@ -1465,7 +1465,7 @@ private fun ProductTile(
                 )
                 if (piecePriceText != null) {
                     Text(
-                        text = if (isArabic) "الحبة: $piecePriceText $currencyText" else "Pc: $piecePriceText $currencyText",
+                        text = "$pieceLabelText $piecePriceText $currencyText",
                         fontSize = piecePriceSp.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = accent.color,
@@ -1837,6 +1837,13 @@ private fun AdminView(
     var editSubsText by remember { mutableStateOf("") }
     var deletingCat by remember { mutableStateOf<CategoryItem?>(null) }
 
+    var editingProduct by remember { mutableStateOf<ProductItem?>(null) }
+    var editProdName by remember { mutableStateOf("") }
+    var editProdPrice by remember { mutableStateOf("") }
+    var editProdUnit by remember { mutableStateOf("حبة") }
+    var editProdCatId by remember { mutableStateOf("") }
+    var editProdSub by remember { mutableStateOf("عام") }
+
     var nameText by remember { mutableStateOf("") }
     var priceText by remember { mutableStateOf("") }
     var selectedUnit by remember { mutableStateOf("حبة") }
@@ -2146,6 +2153,7 @@ private fun AdminView(
                             fontWeight = FontWeight.Bold
                         )
                         data.products.forEach { product ->
+                            val catName = data.categories.firstOrNull { it.id == product.categoryId }?.name.orEmpty()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2154,24 +2162,43 @@ private fun AdminView(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(product.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val unitPriceNote = if (product.unit == "درزن" && product.price > 0.0) {
-                                        " • الحبة: ${formatCleanPrice(product.price / 12.0)}"
+                                        " • سعر الحبة: ${formatCleanPrice(product.price / 12.0)}"
                                     } else ""
+                                    val locationText = if (catName.isNotBlank()) "$catName • ${product.subcategory}" else product.subcategory
                                     Text(
-                                        "${product.subcategory} • ${formatCleanPrice(product.price)} ${if (isArabic) "ريال" else "SAR"}$unitPriceNote",
+                                        "$locationText • ${product.unit} ${formatCleanPrice(product.price)} ${if (isArabic) "ريال" else "SAR"}$unitPriceNote",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        val updated = data.copy(products = data.products.filterNot { it.id == product.id })
-                                        onUpdateData(
-                                            updated,
-                                            if (isArabic) "تم حذف المنتج" else "Product deleted"
-                                        )
+                                Row {
+                                    IconButton(
+                                        onClick = {
+                                            editingProduct = product
+                                            editProdName = product.name
+                                            editProdPrice = formatCleanPrice(product.price)
+                                            editProdUnit = product.unit
+                                            editProdCatId = product.categoryId.ifBlank {
+                                                data.categories.firstOrNull()?.id.orEmpty()
+                                            }
+                                            val subs = data.categories.firstOrNull { it.id == editProdCatId }?.subcategories
+                                                ?: listOf("عام")
+                                            editProdSub = if (subs.contains(product.subcategory)) product.subcategory else subs.first()
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     }
-                                ) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                    IconButton(
+                                        onClick = {
+                                            val updated = data.copy(products = data.products.filterNot { it.id == product.id })
+                                            onUpdateData(
+                                                updated,
+                                                if (isArabic) "تم حذف المنتج" else "Product deleted"
+                                            )
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -2179,6 +2206,106 @@ private fun AdminView(
                 }
             }
         }
+    }
+
+    editingProduct?.let { target ->
+        val editCatSubs = remember(data.categories, editProdCatId) {
+            val subs = data.categories.firstOrNull { it.id == editProdCatId }?.subcategories?.filter { it.isNotBlank() }.orEmpty()
+            if (subs.isEmpty()) listOf("عام") else subs
+        }
+
+        AlertDialog(
+            onDismissRequest = { editingProduct = null },
+            title = { Text(if (isArabic) "تعديل أو نقل المنتج" else "Edit / Move Product") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editProdName,
+                        onValueChange = { editProdName = it },
+                        label = { Text(if (isArabic) "اسم المنتج" else "Name") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editProdPrice,
+                        onValueChange = { editProdPrice = it },
+                        label = { Text(if (isArabic) "السعر" else "Price") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("حبة", "درزن").forEach { unit ->
+                            FilterChip(
+                                selected = editProdUnit == unit,
+                                onClick = { editProdUnit = unit },
+                                label = { Text(unit) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (isArabic) "نقل إلى قسم:" else "Move to category:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(data.categories, key = { it.id }) { cat ->
+                            FilterChip(
+                                selected = editProdCatId == cat.id,
+                                onClick = {
+                                    editProdCatId = cat.id
+                                    editProdSub = cat.subcategories.firstOrNull() ?: "عام"
+                                },
+                                label = { Text(cat.name) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (isArabic) "التصنيف الفرعي:" else "Subcategory:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(editCatSubs) { sub ->
+                            FilterChip(
+                                selected = editProdSub == sub,
+                                onClick = { editProdSub = sub },
+                                label = { Text(sub) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val cleanName = editProdName.trim()
+                    if (cleanName.isNotEmpty()) {
+                        val newPrice = editProdPrice.toDoubleOrNull() ?: target.price
+                        val updatedProds = data.products.map { p ->
+                            if (p.id == target.id) {
+                                p.copy(
+                                    name = cleanName,
+                                    price = newPrice,
+                                    unit = editProdUnit,
+                                    categoryId = editProdCatId.ifBlank { p.categoryId },
+                                    subcategory = editProdSub.ifBlank { "عام" }
+                                )
+                            } else p
+                        }
+                        onUpdateData(
+                            data.copy(products = updatedProds),
+                            if (isArabic) "تم تحديث المنتج" else "Product updated"
+                        )
+                    }
+                    editingProduct = null
+                }) {
+                    Text(if (isArabic) "حفظ" else "Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingProduct = null }) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            }
+        )
     }
 
     editingCat?.let { target ->
