@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -22,6 +23,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -68,10 +71,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -93,7 +99,6 @@ import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 private const val ADMIN_PIN = "0580"
 private const val PREFS_NAME = "rhf_store_prefs"
@@ -118,6 +123,13 @@ enum class LayoutMode(val id: String, val columns: Int, val arLabel: String, val
     GRID_4("grid_4", 4, "4 مربعات", "4 Grid"),
     GRID_5("grid_5", 5, "5 مربعات", "5 Grid"),
     LIST("list", 1, "عمودي", "List")
+}
+
+enum class FontScalePreset(val id: String, val factor: Float, val arLabel: String, val enLabel: String) {
+    SMALL("small", 0.90f, "صغير", "Small"),
+    MEDIUM("medium", 1.0f, "متوسط", "Medium"),
+    LARGE("large", 1.15f, "كبير", "Large"),
+    XLARGE("xlarge", 1.30f, "كبير جداً", "X-Large")
 }
 
 enum class AppScreen {
@@ -170,6 +182,9 @@ class MainActivity : ComponentActivity() {
             var layoutId by rememberSaveable {
                 mutableStateOf(prefs.getString("layout_mode", LayoutMode.GRID_2.id) ?: LayoutMode.GRID_2.id)
             }
+            var fontScaleId by rememberSaveable {
+                mutableStateOf(prefs.getString("font_scale", FontScalePreset.MEDIUM.id) ?: FontScalePreset.MEDIUM.id)
+            }
             var isArabic by rememberSaveable { mutableStateOf(prefs.getBoolean("is_arabic", true)) }
             var autoSyncOnLaunch by rememberSaveable {
                 mutableStateOf(prefs.getBoolean("auto_sync_on_launch", true))
@@ -183,6 +198,9 @@ class MainActivity : ComponentActivity() {
             }
             val layoutMode = remember(layoutId) {
                 LayoutMode.entries.firstOrNull { it.id == layoutId } ?: LayoutMode.GRID_2
+            }
+            val fontScale = remember(fontScaleId) {
+                FontScalePreset.entries.firstOrNull { it.id == fontScaleId } ?: FontScalePreset.MEDIUM
             }
 
             val colorScheme = remember(isDark, accent) {
@@ -242,6 +260,11 @@ class MainActivity : ComponentActivity() {
                             layoutId = it.id
                             prefs.edit().putString("layout_mode", it.id).apply()
                         },
+                        fontScale = fontScale,
+                        onSelectFontScale = {
+                            fontScaleId = it.id
+                            prefs.edit().putString("font_scale", it.id).apply()
+                        },
                         isArabic = isArabic,
                         onToggleLanguage = {
                             isArabic = it
@@ -274,6 +297,8 @@ private fun RhfCatalogApp(
     onSelectAccent: (AccentPreset) -> Unit,
     layoutMode: LayoutMode,
     onSelectLayout: (LayoutMode) -> Unit,
+    fontScale: FontScalePreset,
+    onSelectFontScale: (FontScalePreset) -> Unit,
     isArabic: Boolean,
     onToggleLanguage: (Boolean) -> Unit,
     autoSyncOnLaunch: Boolean,
@@ -313,6 +338,17 @@ private fun RhfCatalogApp(
             repeatMode = RepeatMode.Restart
         ),
         label = "sync_rotation"
+    )
+
+    val toastTransition = rememberInfiniteTransition(label = "toast_pulse")
+    val toastAlpha by toastTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "toast_alpha"
     )
 
     fun syncFromGitHub(silent: Boolean = false) {
@@ -428,12 +464,12 @@ private fun RhfCatalogApp(
                         Column {
                             Text(
                                 text = if (isArabic)
-                                    "أسعار منتجات مؤسسة آر إتش إف للهدايا والخردوات"
+                                    "أسعار منتجات آر إتش إف للهدايا والخردوات"
                                 else
                                     "RHF Prices",
                                 color = Color.White,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp,
+                                fontSize = (16f * fontScale.factor).sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -463,111 +499,165 @@ private fun RhfCatalogApp(
             }
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 10.dp
-            ) {
-                Row(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AnimatedVisibility(
+                    visible = statusMessage != null,
+                    enter = fadeIn(animationSpec = tween(180)) +
+                        slideInVertically(animationSpec = tween(220)) { it / 2 },
+                    exit = fadeOut(animationSpec = tween(220)) +
+                        slideOutVertically(animationSpec = tween(220)) { it / 2 },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 24.dp, vertical = 8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .scale(homeScale)
-                            .clip(RoundedCornerShape(14.dp))
-                            .combinedClickable(
-                                interactionSource = homeInteraction,
-                                indication = null,
-                                onClick = {
-                                    selectedCategoryId = null
-                                    screen = AppScreen.HOME
-                                },
-                                onLongClick = {
-                                    pinInput = ""
-                                    pinError = false
-                                    showPinDialog = true
-                                }
-                            )
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            Icons.Default.Home,
-                            contentDescription = null,
-                            tint = if (screen == AppScreen.HOME) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (isArabic) "الرئيسية" else "Home",
-                            fontSize = 12.sp,
-                            fontWeight = if (screen == AppScreen.HOME) FontWeight.Bold else FontWeight.Normal,
-                            color = if (screen == AppScreen.HOME) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Surface(
-                        color = accent.color,
-                        shape = RoundedCornerShape(18.dp),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier
-                            .scale(syncScale)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable(
-                                interactionSource = syncInteraction,
-                                indication = null,
-                                enabled = !isSyncing
-                            ) { syncFromGitHub(silent = false) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            color = Color(0xFF181A1B).copy(alpha = toastAlpha),
+                            shape = CircleShape,
+                            shadowElevation = 8.dp,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
                         ) {
-                            Icon(
-                                Icons.Default.Sync,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f)
-                            )
-                            Text(
-                                text = if (isSyncing)
-                                    (if (isArabic) "جاري المزامنة..." else "Syncing...")
-                                else
-                                    (if (isArabic) "مزامنة" else "Sync"),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = statusMessage.orEmpty(),
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                    color = Color(0xFF25D366),
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Outlined.Chat,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
+                }
 
-                    Column(
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 10.dp
+                ) {
+                    Row(
                         modifier = Modifier
-                            .scale(settingsScale)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(
-                                interactionSource = settingsInteraction,
-                                indication = null
-                            ) { screen = AppScreen.SETTINGS }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = null,
-                            tint = if (screen == AppScreen.SETTINGS) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (isArabic) "الإعدادات" else "Settings",
-                            fontSize = 12.sp,
-                            fontWeight = if (screen == AppScreen.SETTINGS) FontWeight.Bold else FontWeight.Normal,
-                            color = if (screen == AppScreen.SETTINGS) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            modifier = Modifier
+                                .scale(homeScale)
+                                .clip(RoundedCornerShape(14.dp))
+                                .combinedClickable(
+                                    interactionSource = homeInteraction,
+                                    indication = null,
+                                    onClick = {
+                                        selectedCategoryId = null
+                                        screen = AppScreen.HOME
+                                    },
+                                    onLongClick = {
+                                        pinInput = ""
+                                        pinError = false
+                                        showPinDialog = true
+                                    }
+                                )
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Default.Home,
+                                contentDescription = null,
+                                tint = if (screen == AppScreen.HOME) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (isArabic) "الرئيسية" else "Home",
+                                fontSize = 12.sp,
+                                fontWeight = if (screen == AppScreen.HOME) FontWeight.Bold else FontWeight.Normal,
+                                color = if (screen == AppScreen.HOME) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Surface(
+                            color = accent.color,
+                            shape = RoundedCornerShape(18.dp),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .scale(syncScale)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable(
+                                    interactionSource = syncInteraction,
+                                    indication = null,
+                                    enabled = !isSyncing
+                                ) { syncFromGitHub(silent = false) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Sync,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f)
+                                )
+                                Text(
+                                    text = if (isSyncing)
+                                        (if (isArabic) "جاري المزامنة..." else "Syncing...")
+                                    else
+                                        (if (isArabic) "مزامنة" else "Sync"),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .scale(settingsScale)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(
+                                    interactionSource = settingsInteraction,
+                                    indication = null
+                                ) { screen = AppScreen.SETTINGS }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = null,
+                                tint = if (screen == AppScreen.SETTINGS) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (isArabic) "الإعدادات" else "Settings",
+                                fontSize = 12.sp,
+                                fontWeight = if (screen == AppScreen.SETTINGS) FontWeight.Bold else FontWeight.Normal,
+                                color = if (screen == AppScreen.SETTINGS) accent.color else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -579,22 +669,6 @@ private fun RhfCatalogApp(
                 .padding(padding)
                 .padding(horizontal = 14.dp)
         ) {
-            if (statusMessage != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                ) {
-                    Text(
-                        text = statusMessage!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                }
-            }
-
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
@@ -608,6 +682,7 @@ private fun RhfCatalogApp(
                         data = storeData,
                         accent = accent,
                         layoutMode = layoutMode,
+                        fontScale = fontScale,
                         isArabic = isArabic,
                         searchQuery = searchQuery,
                         onSearchChange = { searchQuery = it },
@@ -625,6 +700,7 @@ private fun RhfCatalogApp(
                             products = storeData.products.filter { it.categoryId == selectedCategoryId },
                             accent = accent,
                             layoutMode = layoutMode,
+                            fontScale = fontScale,
                             isArabic = isArabic,
                             onOpenImage = { fullScreenProduct = it }
                         )
@@ -637,6 +713,8 @@ private fun RhfCatalogApp(
                         onSelectAccent = onSelectAccent,
                         layoutMode = layoutMode,
                         onSelectLayout = onSelectLayout,
+                        fontScale = fontScale,
+                        onSelectFontScale = onSelectFontScale,
                         isArabic = isArabic,
                         onToggleLanguage = onToggleLanguage,
                         autoSyncOnLaunch = autoSyncOnLaunch,
@@ -743,6 +821,7 @@ private fun HomeView(
     data: StoreData,
     accent: AccentPreset,
     layoutMode: LayoutMode,
+    fontScale: FontScalePreset,
     isArabic: Boolean,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
@@ -790,6 +869,7 @@ private fun HomeView(
                     product = product,
                     accent = accent,
                     layoutMode = layoutMode,
+                    fontScale = fontScale,
                     isArabic = isArabic,
                     onClick = { onOpenImage(product) }
                 )
@@ -804,7 +884,7 @@ private fun HomeView(
                     Text(
                         text = if (isArabic) "الأقسام الرئيسية" else "Categories",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp
+                        fontSize = (17f * fontScale.factor).sp
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -828,6 +908,7 @@ private fun HomeView(
                     count = count,
                     accent = accent,
                     layoutMode = layoutMode,
+                    fontScale = fontScale,
                     isArabic = isArabic,
                     onClick = { onOpenCategory(cat.id) }
                 )
@@ -842,10 +923,11 @@ private fun CategoryTile(
     count: Int,
     accent: AccentPreset,
     layoutMode: LayoutMode,
+    fontScale: FontScalePreset,
     isArabic: Boolean,
     onClick: () -> Unit
 ) {
-    val tileColor = remember(category.name, accent.color) { categoryAccentForName(category.name, accent.color) }
+    val tileColor = accent.color
 
     if (layoutMode == LayoutMode.LIST) {
         Surface(
@@ -864,7 +946,7 @@ private fun CategoryTile(
             ) {
                 CategorySquareBadge(name = category.name, tileColor = tileColor, size = 48.dp)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(category.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(category.name, fontWeight = FontWeight.Bold, fontSize = (16f * fontScale.factor).sp)
                     Text(
                         text = "${category.subcategories.size} ${if (isArabic) "أقسام" else "sub"} • $count ${if (isArabic) "منتج" else "items"}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -900,7 +982,7 @@ private fun CategoryTile(
                 Text(
                     text = category.name,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 11.sp else if (isTwoGrid) 16.sp else 13.sp,
+                    fontSize = ((if (compact) 11f else if (isTwoGrid) 16f else 13f) * fontScale.factor).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -956,6 +1038,8 @@ private fun CategorySquareBadge(
 private fun categoryIconForNameOrNull(name: String): ImageVector? {
     val n = name.lowercase(Locale.getDefault())
     return when {
+        listOf("لعب", "ألعاب", "العاب", "اطفال", "أطفال", "دمية", "toy", "game").any { n.contains(it) } ->
+            Icons.Outlined.SportsEsports
         n.contains("مخمر") -> Icons.Outlined.WaterDrop
         n.contains("بخاخ") -> Icons.Outlined.Air
         n.contains("زيت") -> Icons.Outlined.Opacity
@@ -963,8 +1047,6 @@ private fun categoryIconForNameOrNull(name: String): ImageVector? {
             Icons.Outlined.Spa
         listOf("سبح", "مسبح", "تسبيح", "rosary").any { n.contains(it) } ->
             Icons.Outlined.AccountTree
-        listOf("لعب", "ألعاب", "دمية", "toy", "game").any { n.contains(it) } ->
-            Icons.Outlined.SportsEsports
         listOf("ساع", "watch").any { n.contains(it) } ->
             Icons.Outlined.Watch
         listOf("خاتم", "مجوهرات", "ذهب", "فضة", "ring", "jewelry").any { n.contains(it) } ->
@@ -985,26 +1067,13 @@ private fun categoryIconForNameOrNull(name: String): ImageVector? {
     }
 }
 
-private fun categoryAccentForName(name: String, fallback: Color): Color {
-    val palette = listOf(
-        Color(0xFFD97706),
-        Color(0xFF0F766E),
-        Color(0xFF4F46E5),
-        Color(0xFF1E293B),
-        Color(0xFF059669),
-        Color(0xFF0284C7)
-    )
-    if (name.isBlank()) return fallback
-    val idx = abs(name.trim().hashCode()) % palette.size
-    return palette[idx]
-}
-
 @Composable
 private fun CategoryProductsView(
     category: CategoryItem?,
     products: List<ProductItem>,
     accent: AccentPreset,
     layoutMode: LayoutMode,
+    fontScale: FontScalePreset,
     isArabic: Boolean,
     onOpenImage: (ProductItem) -> Unit
 ) {
@@ -1030,7 +1099,7 @@ private fun CategoryProductsView(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text(category?.name ?: "", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(category?.name ?: "", fontWeight = FontWeight.Bold, fontSize = (18f * fontScale.factor).sp)
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(subs) { sub ->
@@ -1048,6 +1117,7 @@ private fun CategoryProductsView(
                 product = product,
                 accent = accent,
                 layoutMode = layoutMode,
+                fontScale = fontScale,
                 isArabic = isArabic,
                 onClick = { onOpenImage(product) }
             )
@@ -1060,6 +1130,7 @@ private fun ProductTile(
     product: ProductItem,
     accent: AccentPreset,
     layoutMode: LayoutMode,
+    fontScale: FontScalePreset,
     isArabic: Boolean,
     onClick: () -> Unit
 ) {
@@ -1070,8 +1141,17 @@ private fun ProductTile(
         if (isArabic) "حبة" else "Piece"
     }
     val priceText = formatCleanPrice(product.price)
-    val currencyText = if (isArabic) "﷼" else "SAR"
-    val priceLineText = "$priceText $currencyText • $unitText"
+    val currencyText = if (isArabic) "ريال" else "SAR"
+
+    val basePriceSp = (if (layoutMode == LayoutMode.LIST) 20f else if (layoutMode == LayoutMode.GRID_5) 13f else 18f) * fontScale.factor
+    val priceAnnotated = buildAnnotatedString {
+        withStyle(SpanStyle(fontSize = basePriceSp.sp, fontWeight = FontWeight.ExtraBold)) {
+            append(priceText)
+        }
+        withStyle(SpanStyle(fontSize = (basePriceSp * 0.92f).sp, fontWeight = FontWeight.Bold)) {
+            append(" $currencyText • $unitText")
+        }
+    }
 
     if (layoutMode == LayoutMode.LIST) {
         Surface(
@@ -1108,14 +1188,9 @@ private fun ProductTile(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(product.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(product.name, fontWeight = FontWeight.Bold, fontSize = (18f * fontScale.factor).sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = priceLineText,
-                        color = accent.color,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 19.sp
-                    )
+                    Text(text = priceAnnotated, color = accent.color)
                 }
             }
         }
@@ -1155,16 +1230,14 @@ private fun ProductTile(
                 Text(
                     text = product.name,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 12.sp else 15.sp,
+                    fontSize = ((if (compact) 12f else 15f) * fontScale.factor).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = priceLineText,
+                    text = priceAnnotated,
                     color = accent.color,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = if (compact) 12.sp else 17.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1184,7 +1257,7 @@ private fun FullScreenImageDialog(
     var offsetX by remember { mutableStateOf(0f) }
     var offsetY by remember { mutableStateOf(0f) }
     val priceText = formatCleanPrice(product.price)
-    val currencyText = if (isArabic) "﷼" else "SAR"
+    val currencyText = if (isArabic) "ريال" else "SAR"
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1236,7 +1309,7 @@ private fun FullScreenImageDialog(
                         text = "${product.name} • $priceText $currencyText (${product.unit})",
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        fontSize = 13.sp
+                        fontSize = 14.sp
                     )
                 }
                 IconButton(
@@ -1258,6 +1331,8 @@ private fun SettingsView(
     onSelectAccent: (AccentPreset) -> Unit,
     layoutMode: LayoutMode,
     onSelectLayout: (LayoutMode) -> Unit,
+    fontScale: FontScalePreset,
+    onSelectFontScale: (FontScalePreset) -> Unit,
     isArabic: Boolean,
     onToggleLanguage: (Boolean) -> Unit,
     autoSyncOnLaunch: Boolean,
@@ -1372,6 +1447,30 @@ private fun SettingsView(
                         checked = autoSyncOnLaunch,
                         onCheckedChange = onToggleAutoSync
                     )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(if (isArabic) "تعديل حجم الخط" else "Font Size", fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(FontScalePreset.entries) { preset ->
+                            FilterChip(
+                                selected = preset == fontScale,
+                                onClick = { onSelectFontScale(preset) },
+                                label = { Text(if (isArabic) preset.arLabel else preset.enLabel) }
+                            )
+                        }
+                    }
                 }
             }
         }
