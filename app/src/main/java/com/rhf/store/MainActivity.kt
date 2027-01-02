@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -70,8 +71,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,6 +108,7 @@ enum class AccentPreset(val id: String, val color: Color, val arName: String, va
 }
 
 enum class LayoutMode(val id: String, val columns: Int, val arLabel: String, val enLabel: String) {
+    GRID_2("grid_2", 2, "مربعين (2)", "2 Grid"),
     LIST("list", 1, "عمودي", "List"),
     GRID_3("grid_3", 3, "3 مربعات", "3 Grid"),
     GRID_4("grid_4", 4, "4 مربعات", "4 Grid"),
@@ -135,7 +137,7 @@ data class ProductItem(
 )
 
 data class StoreData(
-    val version: String = "1.0.0",
+    val version: String = "1.1.1",
     val syncUrl: String = DEFAULT_SYNC_URL,
     val lastSync: String = "",
     val categories: List<CategoryItem> = emptyList(),
@@ -156,7 +158,7 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(prefs.getString("accent", AccentPreset.GOLD.id) ?: AccentPreset.GOLD.id)
             }
             var layoutId by rememberSaveable {
-                mutableStateOf(prefs.getString("layout_mode", LayoutMode.LIST.id) ?: LayoutMode.LIST.id)
+                mutableStateOf(prefs.getString("layout_mode", LayoutMode.GRID_2.id) ?: LayoutMode.GRID_2.id)
             }
             var isArabic by rememberSaveable { mutableStateOf(prefs.getBoolean("is_arabic", true)) }
             var syncUrl by rememberSaveable {
@@ -167,7 +169,7 @@ class MainActivity : ComponentActivity() {
                 AccentPreset.entries.firstOrNull { it.id == accentId } ?: AccentPreset.GOLD
             }
             val layoutMode = remember(layoutId) {
-                LayoutMode.entries.firstOrNull { it.id == layoutId } ?: LayoutMode.LIST
+                LayoutMode.entries.firstOrNull { it.id == layoutId } ?: LayoutMode.GRID_2
             }
 
             val colorScheme = remember(isDark, accent) {
@@ -187,11 +189,11 @@ class MainActivity : ComponentActivity() {
                     lightColorScheme(
                         primary = accent.color,
                         onPrimary = Color.White,
-                        background = Color(0xFFF8FAFC),
+                        background = Color(0xFFF1F5F9),
                         onBackground = Color(0xFF0F172A),
                         surface = Color.White,
                         onSurface = Color(0xFF0F172A),
-                        surfaceVariant = Color(0xFFF1F5F9),
+                        surfaceVariant = Color(0xFFE2E8F0),
                         onSurfaceVariant = Color(0xFF475569),
                         outline = Color(0xFFCBD5E1)
                     )
@@ -199,11 +201,11 @@ class MainActivity : ComponentActivity() {
             }
 
             SideEffect {
-                val barColor = if (isDark) Color(0xFF131A26) else accent.color
+                val barColor = if (isDark) Color(0xFF0F172A) else Color(0xFF112233)
                 window.statusBarColor = barColor.toArgb()
                 window.navigationBarColor = if (isDark) Color(0xFF0B0F17).toArgb() else Color.White.toArgb()
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
-                controller.isAppearanceLightStatusBars = !isDark && barColor == Color.White
+                controller.isAppearanceLightStatusBars = false
                 controller.isAppearanceLightNavigationBars = !isDark
             }
 
@@ -334,8 +336,6 @@ private fun RhfCatalogApp(
         }
     }
 
-    val headerColor = if (isDark) MaterialTheme.colorScheme.surface else accent.color
-
     val homeInteraction = remember { MutableInteractionSource() }
     val homePressed by homeInteraction.collectIsPressedAsState()
     val homeScale by animateFloatAsState(
@@ -363,30 +363,67 @@ private fun RhfCatalogApp(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Surface(color = headerColor, shadowElevation = 4.dp) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF0F172A), Color(0xFF153448))
+                        )
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            color = accent.color.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.Diamond, contentDescription = null, tint = accent.color)
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "RHF Prices",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 19.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
                         Text(
-                            text = if (isArabic) "مؤسسة RHF قائمة الأسعار" else "RHF Price List",
+                            text = "v${storeData.version}",
                             color = Color.White,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 12.sp
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
+
                     if (screen != AppScreen.HOME) {
+                        Spacer(Modifier.width(6.dp))
                         IconButton(onClick = {
                             selectedCategoryId = null
                             screen = AppScreen.HOME
@@ -400,7 +437,7 @@ private fun RhfCatalogApp(
         bottomBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp
+                shadowElevation = 10.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -446,11 +483,11 @@ private fun RhfCatalogApp(
 
                     Surface(
                         color = accent.color,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         shadowElevation = 6.dp,
                         modifier = Modifier
                             .scale(syncScale)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable(
                                 interactionSource = syncInteraction,
                                 indication = null,
@@ -458,7 +495,7 @@ private fun RhfCatalogApp(
                             ) { syncFromGitHub() }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -687,16 +724,16 @@ private fun HomeView(
         else data.products.filter { it.name.contains(q, ignoreCase = true) }
     }
 
-    val columns = if (searchQuery.isNotBlank()) layoutMode.columns else layoutMode.columns
     val spacing = when (layoutMode) {
         LayoutMode.LIST -> 10.dp
+        LayoutMode.GRID_2 -> 12.dp
         LayoutMode.GRID_3 -> 10.dp
         LayoutMode.GRID_4 -> 8.dp
         LayoutMode.GRID_5 -> 6.dp
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
+        columns = GridCells.Fixed(layoutMode.columns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -707,10 +744,10 @@ private fun HomeView(
                 value = searchQuery,
                 onValueChange = onSearchChange,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 placeholder = {
-                    Text(if (isArabic) "ابحث باسم المنتج..." else "Search product name...")
+                    Text(if (isArabic) "ابحث باسم المنتج أو القسم..." else "Search product or category...")
                 },
                 singleLine = true
             )
@@ -736,13 +773,20 @@ private fun HomeView(
                     Text(
                         text = if (isArabic) "الأقسام الرئيسية" else "Categories",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        fontSize = 17.sp
                     )
-                    Text(
-                        text = "${data.products.size} ${if (isArabic) "منتج" else "items"}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "${data.products.size} ${if (isArabic) "منتج" else "items"}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -757,6 +801,40 @@ private fun HomeView(
                     onClick = { onOpenCategory(cat.id) }
                 )
             }
+
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFF134E5E),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Outlined.Storage, contentDescription = null, tint = Color.White)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "قاعدة البيانات المحلية (أوفلاين)" else "Offline Local Catalog",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = if (data.lastSync.isNotBlank())
+                                    "${if (isArabic) "آخر تحديث:" else "Last sync:"} ${data.lastSync}"
+                                else
+                                    (if (isArabic) "جاهز للمزامنة مع GitHub" else "Ready to sync with GitHub"),
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -770,14 +848,16 @@ private fun CategoryTile(
     isArabic: Boolean,
     onClick: () -> Unit
 ) {
+    val tileColor = remember(category.name, accent.color) { categoryAccentForName(category.name, accent.color) }
+
     if (layoutMode == LayoutMode.LIST) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onClick)
         ) {
             Row(
@@ -785,7 +865,7 @@ private fun CategoryTile(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                CategoryBadgeIcon(name = category.name, fallbackAccent = accent.color)
+                CategorySquareBadge(name = category.name, tileColor = tileColor, size = 48.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(category.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(
@@ -794,42 +874,48 @@ private fun CategoryTile(
                         fontSize = 12.sp
                     )
                 }
-                Icon(Icons.Default.ChevronLeft, contentDescription = null, tint = accent.color)
+                Icon(Icons.Default.ChevronLeft, contentDescription = null, tint = tileColor)
             }
         }
     } else {
         val compact = layoutMode == LayoutMode.GRID_5
+        val isTwoGrid = layoutMode == LayoutMode.GRID_2
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+            shadowElevation = if (isTwoGrid) 3.dp else 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .clickable(onClick = onClick)
         ) {
             Column(
-                modifier = Modifier.padding(if (compact) 8.dp else 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.padding(if (compact) 8.dp else if (isTwoGrid) 18.dp else 12.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(if (isTwoGrid) 14.dp else 8.dp)
             ) {
-                CategoryBadgeIcon(
+                CategorySquareBadge(
                     name = category.name,
-                    fallbackAccent = accent.color,
-                    size = if (compact) 34.dp else 44.dp
+                    tileColor = tileColor,
+                    size = if (compact) 34.dp else if (isTwoGrid) 52.dp else 40.dp
                 )
                 Text(
                     text = category.name,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 11.sp else 13.sp,
+                    fontSize = if (compact) 11.sp else if (isTwoGrid) 16.sp else 13.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$count",
+                    text = if (isTwoGrid)
+                        "${category.subcategories.size} ${if (isArabic) "أقسام" else "sub"} • $count ${if (isArabic) "منتج" else "items"}"
+                    else
+                        "$count",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp
+                    fontSize = if (compact) 10.sp else 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -837,17 +923,16 @@ private fun CategoryTile(
 }
 
 @Composable
-private fun CategoryBadgeIcon(
+private fun CategorySquareBadge(
     name: String,
-    fallbackAccent: Color,
-    size: androidx.compose.ui.unit.Dp = 46.dp
+    tileColor: Color,
+    size: Dp = 48.dp
 ) {
     val matchedIcon = remember(name) { categoryIconForNameOrNull(name) }
-    val badgeColor = remember(name, fallbackAccent) { categoryAccentForName(name, fallbackAccent) }
 
     Surface(
-        color = badgeColor.copy(alpha = 0.16f),
-        shape = CircleShape,
+        color = tileColor,
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.size(size)
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -855,16 +940,16 @@ private fun CategoryBadgeIcon(
                 Icon(
                     imageVector = matchedIcon,
                     contentDescription = name,
-                    tint = badgeColor,
+                    tint = Color.White,
                     modifier = Modifier.size(size * 0.54f)
                 )
             } else {
                 val letter = name.trim().firstOrNull()?.toString() ?: "•"
                 Text(
                     text = letter,
-                    color = badgeColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (size.value * 0.38f).sp
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (size.value * 0.40f).sp
                 )
             }
         }
@@ -874,16 +959,19 @@ private fun CategoryBadgeIcon(
 private fun categoryIconForNameOrNull(name: String): ImageVector? {
     val n = name.lowercase(Locale.getDefault())
     return when {
-        listOf("عطر", "مخمر", "بخاخ", "زيت", "عود", "بخور", "مسك", "perfume", "oud").any { n.contains(it) } ->
+        n.contains("مخمر") -> Icons.Outlined.WaterDrop
+        n.contains("بخاخ") -> Icons.Outlined.Air
+        n.contains("زيت") -> Icons.Outlined.Opacity
+        listOf("عطر", "عود", "بخور", "مسك", "perfume", "oud").any { n.contains(it) } ->
             Icons.Outlined.Spa
+        listOf("سبح", "مسبح", "تسبيح", "rosary").any { n.contains(it) } ->
+            Icons.Outlined.AccountTree
         listOf("لعب", "ألعاب", "دمية", "toy", "game").any { n.contains(it) } ->
-            Icons.Outlined.Toys
+            Icons.Outlined.SportsEsports
         listOf("ساع", "watch").any { n.contains(it) } ->
             Icons.Outlined.Watch
         listOf("خاتم", "مجوهرات", "ذهب", "فضة", "ring", "jewelry").any { n.contains(it) } ->
             Icons.Outlined.Diamond
-        listOf("سبح", "مسبح", "تسبيح", "rosary").any { n.contains(it) } ->
-            Icons.Outlined.AutoAwesome
         listOf("هدي", "هدايا", "تغليف", "gift").any { n.contains(it) } ->
             Icons.Outlined.CardGiftcard
         listOf("شنط", "حقيب", "محفظ", "bag").any { n.contains(it) } ->
@@ -903,11 +991,12 @@ private fun categoryIconForNameOrNull(name: String): ImageVector? {
 private fun categoryAccentForName(name: String, fallback: Color): Color {
     val palette = listOf(
         Color(0xFFD97706),
-        Color(0xFF2563EB),
+        Color(0xFF0F766E),
+        Color(0xFF4F46E5),
+        Color(0xFF1E293B),
         Color(0xFF059669),
-        Color(0xFF7C3AED),
         Color(0xFFDB2777),
-        Color(0xFF0891B2)
+        Color(0xFF0284C7)
     )
     if (name.isBlank()) return fallback
     val idx = abs(name.trim().hashCode()) % palette.size
@@ -1050,17 +1139,17 @@ private fun ProductTile(
     } else {
         val compact = layoutMode == LayoutMode.GRID_5
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick)
         ) {
             Column(modifier = Modifier.padding(if (compact) 4.dp else 8.dp)) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1319,7 +1408,7 @@ private fun SettingsView(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(if (isArabic) "معلومات التطبيق والحقوق" else "App Info & Credits", fontWeight = FontWeight.Bold)
-                    Text("${if (isArabic) "الإصدار" else "Version"}: v1.0.0")
+                    Text("${if (isArabic) "الإصدار" else "Version"}: v1.1.1")
                     if (lastSync.isNotBlank()) {
                         Text("${if (isArabic) "آخر مزامنة" else "Last sync"}: $lastSync", fontSize = 12.sp)
                     }
@@ -1348,15 +1437,15 @@ private fun SettingsView(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Surface(
-                                color = Color(0xFF25D366).copy(alpha = 0.22f),
-                                shape = CircleShape,
+                                color = Color(0xFF25D366),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         Icons.Outlined.Chat,
                                         contentDescription = "WhatsApp",
-                                        tint = Color(0xFF25D366)
+                                        tint = Color.White
                                     )
                                 }
                             }
@@ -1678,7 +1767,7 @@ private fun parseStoreJson(raw: String, fallbackUrl: String): StoreData {
     }
 
     return StoreData(
-        version = root.optString("version", "1.0.0"),
+        version = root.optString("version", "1.1.1"),
         syncUrl = root.optString("syncUrl").ifBlank { fallbackUrl },
         lastSync = root.optString("lastSync"),
         categories = cats,
