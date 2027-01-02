@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = showSplash,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(140)) togetherWith fadeOut(animationSpec = tween(140))
+                            fadeIn(animationSpec = tween(100)) togetherWith fadeOut(animationSpec = tween(100))
                         },
                         label = "splash_transition"
                     ) { isSplash ->
@@ -338,26 +338,22 @@ private fun SplashOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0B0F17), Color(0xFF153448))
-                )
-            )
+            .background(Color(0xFF0B0F17))
             .clickable(onClick = onFinished)
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.rhf_splash_logo),
                 contentDescription = "RHF Splash Logo",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .aspectRatio(1.05f)
+                    .fillMaxWidth(0.92f)
+                    .aspectRatio(0.95f)
             )
 
             Text(
@@ -422,16 +418,21 @@ private fun RhfCatalogApp(
         }
     }
 
-    val syncTransition = rememberInfiniteTransition(label = "sync_spin")
-    val syncRotation by syncTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sync_rotation"
-    )
+    val syncRotation = if (isSyncing) {
+        val syncTransition = rememberInfiniteTransition(label = "sync_spin")
+        val rot by syncTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sync_rotation"
+        )
+        rot
+    } else {
+        0f
+    }
 
     fun syncFromGitHub(silent: Boolean = false) {
         val urlToFetch = syncUrl.trim()
@@ -687,7 +688,7 @@ private fun RhfCatalogApp(
                                     Icons.Default.Sync,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.rotate(if (isSyncing) syncRotation else 0f)
+                                    modifier = Modifier.rotate(syncRotation)
                                 )
                                 Text(
                                     text = if (isSyncing)
@@ -736,78 +737,69 @@ private fun RhfCatalogApp(
                 .padding(padding)
                 .padding(horizontal = 14.dp)
         ) {
-            AnimatedContent(
-                targetState = screen,
-                transitionSpec = {
-                    fadeIn(animationSpec = tween(80)) togetherWith fadeOut(animationSpec = tween(60))
-                },
-                label = "screen_transition",
-                modifier = Modifier.fillMaxSize()
-            ) { targetScreen ->
-                when (targetScreen) {
-                    AppScreen.HOME -> HomeView(
-                        data = storeData,
+            when (screen) {
+                AppScreen.HOME -> HomeView(
+                    data = storeData,
+                    accent = accent,
+                    layoutMode = layoutMode,
+                    fontScale = fontScale,
+                    isArabic = isArabic,
+                    searchQuery = searchQuery,
+                    onSearchChange = { searchQuery = it },
+                    onOpenCategory = { catId ->
+                        selectedCategoryId = catId
+                        screen = AppScreen.CATEGORY
+                    },
+                    onOpenImage = { fullScreenProduct = it }
+                )
+
+                AppScreen.CATEGORY -> {
+                    val cat = storeData.categories.firstOrNull { it.id == selectedCategoryId }
+                    CategoryProductsView(
+                        category = cat,
+                        products = storeData.products.filter { it.categoryId == selectedCategoryId },
                         accent = accent,
                         layoutMode = layoutMode,
                         fontScale = fontScale,
                         isArabic = isArabic,
-                        searchQuery = searchQuery,
-                        onSearchChange = { searchQuery = it },
-                        onOpenCategory = { catId ->
-                            selectedCategoryId = catId
-                            screen = AppScreen.CATEGORY
-                        },
                         onOpenImage = { fullScreenProduct = it }
                     )
-
-                    AppScreen.CATEGORY -> {
-                        val cat = storeData.categories.firstOrNull { it.id == selectedCategoryId }
-                        CategoryProductsView(
-                            category = cat,
-                            products = storeData.products.filter { it.categoryId == selectedCategoryId },
-                            accent = accent,
-                            layoutMode = layoutMode,
-                            fontScale = fontScale,
-                            isArabic = isArabic,
-                            onOpenImage = { fullScreenProduct = it }
-                        )
-                    }
-
-                    AppScreen.SETTINGS -> SettingsView(
-                        isDark = isDark,
-                        onToggleDark = onToggleDark,
-                        accent = accent,
-                        onSelectAccent = onSelectAccent,
-                        layoutMode = layoutMode,
-                        onSelectLayout = onSelectLayout,
-                        fontScale = fontScale,
-                        onSelectFontScale = onSelectFontScale,
-                        isArabic = isArabic,
-                        onToggleLanguage = onToggleLanguage,
-                        autoSyncOnLaunch = autoSyncOnLaunch,
-                        onToggleAutoSync = onToggleAutoSync,
-                        lastSync = storeData.lastSync
-                    )
-
-                    AppScreen.ADMIN -> AdminView(
-                        context = context,
-                        data = storeData,
-                        syncUrl = syncUrl,
-                        isArabic = isArabic,
-                        onSaveSyncUrl = {
-                            onSaveSyncUrl(it)
-                            val updated = storeData.copy(syncUrl = it.trim())
-                            saveLocalStore(context, updated)
-                            storeData = updated
-                            statusMessage = if (isArabic) "تم حفظ رابط المزامنة" else "Sync URL saved"
-                        },
-                        onUpdateData = { updated, msg ->
-                            saveLocalStore(context, updated)
-                            storeData = updated
-                            statusMessage = msg
-                        }
-                    )
                 }
+
+                AppScreen.SETTINGS -> SettingsView(
+                    isDark = isDark,
+                    onToggleDark = onToggleDark,
+                    accent = accent,
+                    onSelectAccent = onSelectAccent,
+                    layoutMode = layoutMode,
+                    onSelectLayout = onSelectLayout,
+                    fontScale = fontScale,
+                    onSelectFontScale = onSelectFontScale,
+                    isArabic = isArabic,
+                    onToggleLanguage = onToggleLanguage,
+                    autoSyncOnLaunch = autoSyncOnLaunch,
+                    onToggleAutoSync = onToggleAutoSync,
+                    lastSync = storeData.lastSync
+                )
+
+                AppScreen.ADMIN -> AdminView(
+                    context = context,
+                    data = storeData,
+                    syncUrl = syncUrl,
+                    isArabic = isArabic,
+                    onSaveSyncUrl = {
+                        onSaveSyncUrl(it)
+                        val updated = storeData.copy(syncUrl = it.trim())
+                        saveLocalStore(context, updated)
+                        storeData = updated
+                        statusMessage = if (isArabic) "تم حفظ رابط المزامنة" else "Sync URL saved"
+                    },
+                    onUpdateData = { updated, msg ->
+                        saveLocalStore(context, updated)
+                        storeData = updated
+                        statusMessage = msg
+                    }
+                )
             }
         }
     }
@@ -958,7 +950,7 @@ private fun HomeView(
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
-                            text = "${data.products.size} ${if (isArabic) "منتج" else "items"}",
+                            text = "${data.products.size} ${if (isArabic) "منتجات" else "items"}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1015,7 +1007,7 @@ private fun CategoryTile(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(category.name, fontWeight = FontWeight.Bold, fontSize = (16f * fontScale.factor).sp)
                     Text(
-                        text = "${category.subcategories.size} ${if (isArabic) "أقسام" else "sub"} • $count ${if (isArabic) "منتج" else "items"}",
+                        text = "${category.subcategories.size} ${if (isArabic) "أقسام" else "sub"} • $count ${if (isArabic) "منتجات" else "items"}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
                     )
@@ -1055,7 +1047,7 @@ private fun CategoryTile(
                 )
                 Text(
                     text = if (isTwoGrid)
-                        "${category.subcategories.size} ${if (isArabic) "أقسام" else "sub"} • $count ${if (isArabic) "منتج" else "items"}"
+                        "${category.subcategories.size} ${if (isArabic) "أقسام" else "sub"} • $count ${if (isArabic) "منتجات" else "items"}"
                     else
                         "$count",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1166,15 +1158,66 @@ private fun CategoryProductsView(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text(category?.name ?: "", fontWeight = FontWeight.Bold, fontSize = (18f * fontScale.factor).sp)
-                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(category?.name ?: "", fontWeight = FontWeight.Bold, fontSize = (18f * fontScale.factor).sp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "${shown.size} ${if (isArabic) "منتجات" else "items"}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(subs) { sub ->
-                        FilterChip(
-                            selected = sub == selectedSub,
-                            onClick = { selectedSub = sub },
-                            label = { Text(sub) }
-                        )
+                        val isSelected = sub == selectedSub
+                        val autoIcon = if (sub == allLabel) {
+                            Icons.Outlined.GridView
+                        } else {
+                            categoryIconForNameOrNull(sub) ?: categoryIconForNameOrNull(category?.name.orEmpty())
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) accent.color.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) accent.color else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { selectedSub = sub }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (autoIcon != null) {
+                                    Icon(
+                                        imageVector = autoIcon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) accent.color else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = sub,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) accent.color else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
             }
