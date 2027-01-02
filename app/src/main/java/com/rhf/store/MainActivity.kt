@@ -344,45 +344,36 @@ private fun SplashOverlay(
                 )
             )
             .clickable(onClick = onFinished)
-            .padding(24.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = Color(0xFF0B0F17),
-                border = BorderStroke(2.dp, accent.color),
-                shadowElevation = 12.dp,
+            Image(
+                painter = painterResource(id = R.drawable.rhf_splash_logo),
+                contentDescription = "RHF Splash Logo",
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxWidth(0.74f)
-                    .aspectRatio(1.1f)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.rhf_splash_logo),
-                    contentDescription = "RHF Splash Logo",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp)
-                )
-            }
+                    .fillMaxWidth(0.76f)
+                    .aspectRatio(1.05f)
+            )
 
             Text(
                 text = fullTitle.take(visibleChars),
                 color = Color.White,
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
-                minLines = 2
+                maxLines = 2,
+                softWrap = true
             )
 
             Text(
                 text = subtitle,
                 color = accent.color,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
@@ -538,23 +529,42 @@ private fun RhfCatalogApp(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isArabic)
-                                "أسعار منتجات آر إتش إف للهدايا والخردوات"
-                            else
-                                "RHF Prices",
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = (16f * fontScale.factor).sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 12.sp
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            color = accent.color.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Diamond,
+                                    contentDescription = null,
+                                    tint = accent.color
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = if (isArabic)
+                                    "أسعار منتجات آر إتش إف للهدايا والخردوات"
+                                else
+                                    "RHF Prices",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (16f * fontScale.factor).sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 12.sp
+                            )
+                        }
                     }
 
                     Spacer(Modifier.width(8.dp))
