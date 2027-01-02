@@ -107,7 +107,6 @@ enum class AccentPreset(val id: String, val color: Color, val arName: String, va
     BLUE("blue", Color(0xFF2563EB), "أزرق ملكي", "Royal Blue"),
     GREEN("green", Color(0xFF059669), "أخضر زمردي", "Emerald"),
     PURPLE("purple", Color(0xFF7C3AED), "بنفسجي", "Purple"),
-    PINK("pink", Color(0xFFDB2777), "وردي", "Rose"),
     CYAN("cyan", Color(0xFF0891B2), "سماوي", "Cyan"),
     RED("red", Color(0xFFDC2626), "أحمر", "Crimson"),
     NAVY("navy", Color(0xFF1E3A8A), "كحلي", "Navy")
@@ -115,10 +114,10 @@ enum class AccentPreset(val id: String, val color: Color, val arName: String, va
 
 enum class LayoutMode(val id: String, val columns: Int, val arLabel: String, val enLabel: String) {
     GRID_2("grid_2", 2, "مربعين (2)", "2 Grid"),
-    LIST("list", 1, "عمودي", "List"),
     GRID_3("grid_3", 3, "3 مربعات", "3 Grid"),
     GRID_4("grid_4", 4, "4 مربعات", "4 Grid"),
-    GRID_5("grid_5", 5, "5 مربعات", "5 Grid")
+    GRID_5("grid_5", 5, "5 مربعات", "5 Grid"),
+    LIST("list", 1, "عمودي", "List")
 }
 
 enum class AppScreen {
@@ -172,6 +171,9 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(prefs.getString("layout_mode", LayoutMode.GRID_2.id) ?: LayoutMode.GRID_2.id)
             }
             var isArabic by rememberSaveable { mutableStateOf(prefs.getBoolean("is_arabic", true)) }
+            var autoSyncOnLaunch by rememberSaveable {
+                mutableStateOf(prefs.getBoolean("auto_sync_on_launch", true))
+            }
             var syncUrl by rememberSaveable {
                 mutableStateOf(prefs.getString("sync_url", DEFAULT_SYNC_URL) ?: DEFAULT_SYNC_URL)
             }
@@ -245,6 +247,11 @@ class MainActivity : ComponentActivity() {
                             isArabic = it
                             prefs.edit().putBoolean("is_arabic", it).apply()
                         },
+                        autoSyncOnLaunch = autoSyncOnLaunch,
+                        onToggleAutoSync = {
+                            autoSyncOnLaunch = it
+                            prefs.edit().putBoolean("auto_sync_on_launch", it).apply()
+                        },
                         syncUrl = syncUrl,
                         onSaveSyncUrl = { url ->
                             val clean = url.trim().replaceFirst(Regex("^Https://", RegexOption.IGNORE_CASE), "https://")
@@ -269,6 +276,8 @@ private fun RhfCatalogApp(
     onSelectLayout: (LayoutMode) -> Unit,
     isArabic: Boolean,
     onToggleLanguage: (Boolean) -> Unit,
+    autoSyncOnLaunch: Boolean,
+    onToggleAutoSync: (Boolean) -> Unit,
     syncUrl: String,
     onSaveSyncUrl: (String) -> Unit
 ) {
@@ -306,12 +315,15 @@ private fun RhfCatalogApp(
         label = "sync_rotation"
     )
 
-    fun syncFromGitHub() {
+    fun syncFromGitHub(silent: Boolean = false) {
         val urlToFetch = syncUrl.trim()
         if (urlToFetch.isEmpty()) {
-            statusMessage = if (isArabic) "أدخل رابط products.json أولاً" else "Enter products.json URL first"
+            if (!silent) {
+                statusMessage = if (isArabic) "أدخل رابط products.json أولاً" else "Enter products.json URL first"
+            }
             return
         }
+        if (isSyncing) return
         scope.launch {
             isSyncing = true
             try {
@@ -321,18 +333,28 @@ private fun RhfCatalogApp(
                 )
                 saveLocalStore(context, parsed)
                 storeData = parsed
-                statusMessage = if (isArabic)
-                    "تم تحديث الأقسام والمنتجات والصور ✅"
-                else
-                    "Catalog synced successfully ✅"
+                if (!silent) {
+                    statusMessage = if (isArabic)
+                        "تم تحديث الأقسام والمنتجات والصور ✅"
+                    else
+                        "Catalog synced successfully ✅"
+                }
             } catch (e: Exception) {
-                statusMessage = if (isArabic)
-                    "تعذر المزامنة: ${e.message ?: "تحقق من الرابط"}"
-                else
-                    "Sync failed: ${e.message ?: "Check URL"}"
+                if (!silent) {
+                    statusMessage = if (isArabic)
+                        "تعذر المزامنة: ${e.message ?: "تحقق من الرابط"}"
+                    else
+                        "Sync failed: ${e.message ?: "Check URL"}"
+                }
             } finally {
                 isSyncing = false
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (autoSyncOnLaunch) {
+            syncFromGitHub(silent = true)
         }
     }
 
@@ -405,11 +427,14 @@ private fun RhfCatalogApp(
                         }
                         Column {
                             Text(
-                                text = if (isArabic) "أسعار منتجات RHF" else "RHF Prices",
+                                text = if (isArabic)
+                                    "أسعار منتجات مؤسسة آر إتش إف للهدايا والخردوات"
+                                else
+                                    "RHF Prices",
                                 color = Color.White,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 19.sp,
-                                maxLines = 1,
+                                fontSize = 16.sp,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
@@ -419,6 +444,8 @@ private fun RhfCatalogApp(
                             )
                         }
                     }
+
+                    Spacer(Modifier.width(8.dp))
 
                     Surface(
                         color = Color.White.copy(alpha = 0.14f),
@@ -493,7 +520,7 @@ private fun RhfCatalogApp(
                                 interactionSource = syncInteraction,
                                 indication = null,
                                 enabled = !isSyncing
-                            ) { syncFromGitHub() }
+                            ) { syncFromGitHub(silent = false) }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
@@ -612,6 +639,8 @@ private fun RhfCatalogApp(
                         onSelectLayout = onSelectLayout,
                         isArabic = isArabic,
                         onToggleLanguage = onToggleLanguage,
+                        autoSyncOnLaunch = autoSyncOnLaunch,
+                        onToggleAutoSync = onToggleAutoSync,
                         lastSync = storeData.lastSync
                     )
 
@@ -963,7 +992,6 @@ private fun categoryAccentForName(name: String, fallback: Color): Color {
         Color(0xFF4F46E5),
         Color(0xFF1E293B),
         Color(0xFF059669),
-        Color(0xFFDB2777),
         Color(0xFF0284C7)
     )
     if (name.isBlank()) return fallback
@@ -1043,6 +1071,7 @@ private fun ProductTile(
     }
     val priceText = formatCleanPrice(product.price)
     val currencyText = if (isArabic) "﷼" else "SAR"
+    val priceLineText = "$priceText $currencyText • $unitText"
 
     if (layoutMode == LayoutMode.LIST) {
         Surface(
@@ -1081,28 +1110,12 @@ private fun ProductTile(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(product.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Spacer(Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "$priceText $currencyText",
-                            color = accent.color,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                        Surface(
-                            color = accent.color.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = unitText,
-                                color = accent.color,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = priceLineText,
+                        color = accent.color,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 19.sp
+                    )
                 }
             }
         }
@@ -1146,12 +1159,12 @@ private fun ProductTile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "$priceText $currencyText • $unitText",
+                    text = priceLineText,
                     color = accent.color,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 10.sp else 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (compact) 12.sp else 17.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1247,9 +1260,12 @@ private fun SettingsView(
     onSelectLayout: (LayoutMode) -> Unit,
     isArabic: Boolean,
     onToggleLanguage: (Boolean) -> Unit,
+    autoSyncOnLaunch: Boolean,
+    onToggleAutoSync: (Boolean) -> Unit,
     lastSync: String
 ) {
     val context = LocalContext.current
+    val gridModes = remember { LayoutMode.entries.filter { it != LayoutMode.LIST } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1320,15 +1336,64 @@ private fun SettingsView(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onToggleAutoSync(!autoSyncOnLaunch) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.Sync, contentDescription = null, tint = accent.color)
+                        Column {
+                            Text(
+                                text = if (isArabic) "التحديث التلقائي عند الفتح" else "Auto Sync on Launch",
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isArabic)
+                                    "تحديث الأسعار في الخلفية عند فتح التطبيق"
+                                else
+                                    "Sync catalog in background on open",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = autoSyncOnLaunch,
+                        onCheckedChange = onToggleAutoSync
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(if (isArabic) "شكل العرض" else "Display Layout", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isArabic) "عرض الشبكة (المربعات)" else "Grid Layouts",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(LayoutMode.entries) { mode ->
+                        items(gridModes) { mode ->
                             FilterChip(
                                 selected = mode == layoutMode,
                                 onClick = { onSelectLayout(mode) },
@@ -1336,6 +1401,17 @@ private fun SettingsView(
                             )
                         }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    Text(
+                        text = if (isArabic) "عرض القائمة" else "List Layout",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                    FilterChip(
+                        selected = layoutMode == LayoutMode.LIST,
+                        onClick = { onSelectLayout(LayoutMode.LIST) },
+                        label = { Text(if (isArabic) LayoutMode.LIST.arLabel else LayoutMode.LIST.enLabel) }
+                    )
                 }
             }
         }
