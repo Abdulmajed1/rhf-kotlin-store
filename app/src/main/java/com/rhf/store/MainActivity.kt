@@ -26,6 +26,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,12 +60,15 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -106,6 +110,7 @@ import java.util.Locale
 
 private const val ADMIN_PIN = "0580"
 private const val PREFS_NAME = "rhf_store_prefs"
+private const val APP_VERSION = "1.1.1"
 private const val WHATSAPP_PHONE_INTL = "966580001577"
 private const val DEFAULT_SYNC_URL =
     "https://raw.githubusercontent.com/Abdulmajed1/rhf-kotlin-store/refs/heads/main/products.json"
@@ -159,7 +164,7 @@ data class ProductItem(
 )
 
 data class StoreData(
-    val version: String = "1.1.1",
+    val version: String = APP_VERSION,
     val syncUrl: String = DEFAULT_SYNC_URL,
     val lastSync: String = "",
     val categories: List<CategoryItem> = emptyList(),
@@ -382,6 +387,28 @@ private fun SplashOverlay(
     }
 }
 
+@Composable
+private fun WhatsAppGlyph(
+    tint: Color = Color.White,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.11f
+        drawCircle(
+            color = tint,
+            radius = size.minDimension * 0.42f,
+            style = Stroke(width = stroke)
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width * 0.34f, size.height * 0.36f),
+            end = Offset(size.width * 0.66f, size.height * 0.64f),
+            strokeWidth = stroke * 1.15f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RhfCatalogApp(
@@ -565,11 +592,43 @@ private fun RhfCatalogApp(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 12.sp
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    fontSize = 12.sp
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            val uri = Uri.parse("https://wa.me/$WHATSAPP_PHONE_INTL")
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "تواصل" else "Contact",
+                                        color = accent.color,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Surface(
+                                        color = accent.color,
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            WhatsAppGlyph(tint = Color.White, modifier = Modifier.size(13.dp))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -580,7 +639,7 @@ private fun RhfCatalogApp(
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
-                            text = "v${storeData.version}",
+                            text = "v$APP_VERSION",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -1115,7 +1174,6 @@ private fun CategorySquareBadge(
 private fun categoryIconForNameOrNull(name: String): ImageVector? {
     val n = name.lowercase(Locale.getDefault())
     return when {
-        n == "whatsapp" -> Icons.Outlined.Chat
         listOf("لعب", "ألعاب", "العاب", "اطفال", "أطفال", "دمية", "toy", "game").any { n.contains(it) } ->
             Icons.Outlined.SportsEsports
         n.contains("مخمر") -> Icons.Outlined.WaterDrop
@@ -1292,13 +1350,15 @@ private fun ProductTile(
 ) {
     val bitmap = remember(product.id, product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
     val canOpenImage = bitmap != null || product.imageUrl.isNotBlank()
-    val unitText = if (product.unit == "درزن") {
+    val isDozen = product.unit == "درزن"
+    val unitText = if (isDozen) {
         if (isArabic) "درزن" else "Dozen"
     } else {
         if (isArabic) "حبة" else "Piece"
     }
     val priceText = formatCleanPrice(product.price)
     val currencyText = if (isArabic) "ريال" else "SAR"
+    val piecePriceText = if (isDozen && product.price > 0.0) formatCleanPrice(product.price / 12.0) else null
 
     val basePriceSp = (if (layoutMode == LayoutMode.LIST) 20f else if (layoutMode == LayoutMode.GRID_5) 13f else 18f) * fontScale.factor
     val priceAnnotated = buildAnnotatedString {
@@ -1348,6 +1408,13 @@ private fun ProductTile(
                     Text(product.name, fontWeight = FontWeight.Bold, fontSize = (18f * fontScale.factor).sp)
                     Spacer(Modifier.height(6.dp))
                     Text(text = priceAnnotated, color = accent.color)
+                    if (piecePriceText != null) {
+                        Text(
+                            text = if (isArabic) "سعر الحبة: $piecePriceText $currencyText" else "Piece: $piecePriceText $currencyText",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -1398,6 +1465,15 @@ private fun ProductTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (piecePriceText != null) {
+                    Text(
+                        text = if (isArabic) "الحبة: $piecePriceText $currencyText" else "Pc: $piecePriceText $currencyText",
+                        fontSize = if (compact) 9.sp else 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -1496,8 +1572,6 @@ private fun SettingsView(
     onToggleAutoSync: (Boolean) -> Unit,
     lastSync: String
 ) {
-    val context = LocalContext.current
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 14.dp),
@@ -1697,7 +1771,7 @@ private fun SettingsView(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(if (isArabic) "معلومات التطبيق والحقوق" else "App Info & Credits", fontWeight = FontWeight.Bold)
-                    Text("${if (isArabic) "الإصدار" else "Version"}: v1.1.1")
+                    Text("${if (isArabic) "الإصدار" else "Version"}: v$APP_VERSION")
                     if (lastSync.isNotBlank()) {
                         Text("${if (isArabic) "آخر مزامنة" else "Last sync"}: $lastSync", fontSize = 12.sp)
                     }
@@ -1706,30 +1780,6 @@ private fun SettingsView(
                         color = accent.color,
                         fontWeight = FontWeight.Medium
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = if (isArabic) "للتواصل" else "Contact",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    val uri = Uri.parse("https://wa.me/$WHATSAPP_PHONE_INTL")
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                }
-                        ) {
-                            CategorySquareBadge(
-                                name = "whatsapp",
-                                tileColor = accent.color,
-                                size = 38.dp
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -1775,6 +1825,11 @@ private fun AdminView(
             pickedBase64 = encodeUriToBase64Original(context, uri)
         }
     }
+
+    val enteredPrice = priceText.toDoubleOrNull() ?: 0.0
+    val previewPiecePrice = if (selectedUnit == "درزن" && enteredPrice > 0.0) {
+        formatCleanPrice(enteredPrice / 12.0)
+    } else null
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1951,6 +2006,18 @@ private fun AdminView(
                         }
                     }
 
+                    if (previewPiecePrice != null) {
+                        Text(
+                            text = if (isArabic)
+                                "سعر الحبة تلقائياً (÷12): $previewPiecePrice ريال"
+                            else
+                                "Auto piece price (÷12): $previewPiecePrice SAR",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
                     Text(
                         text = if (isArabic) "اختر القسم الرئيسي:" else "Category:",
                         fontSize = 12.sp,
@@ -2053,8 +2120,11 @@ private fun AdminView(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(product.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val unitPriceNote = if (product.unit == "درزن" && product.price > 0.0) {
+                                        " • الحبة: ${formatCleanPrice(product.price / 12.0)}"
+                                    } else ""
                                     Text(
-                                        "${product.subcategory} • ${formatCleanPrice(product.price)} ${if (isArabic) "ريال" else "SAR"}",
+                                        "${product.subcategory} • ${formatCleanPrice(product.price)} ${if (isArabic) "ريال" else "SAR"}$unitPriceNote",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2278,7 +2348,7 @@ private fun parseStoreJson(raw: String, fallbackUrl: String): StoreData {
     }
 
     return StoreData(
-        version = root.optString("version", "1.1.1"),
+        version = root.optString("version", APP_VERSION),
         syncUrl = root.optString("syncUrl").ifBlank { fallbackUrl },
         lastSync = root.optString("lastSync"),
         categories = cats,
