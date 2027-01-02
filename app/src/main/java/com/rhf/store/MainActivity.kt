@@ -88,6 +88,8 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -104,7 +106,11 @@ enum class AccentPreset(val id: String, val color: Color, val arName: String, va
     GOLD("gold", Color(0xFFD97706), "ذهبي / برتقالي", "Gold / Amber"),
     BLUE("blue", Color(0xFF2563EB), "أزرق ملكي", "Royal Blue"),
     GREEN("green", Color(0xFF059669), "أخضر زمردي", "Emerald"),
-    PURPLE("purple", Color(0xFF7C3AED), "بنفسجي", "Purple")
+    PURPLE("purple", Color(0xFF7C3AED), "بنفسجي", "Purple"),
+    PINK("pink", Color(0xFFDB2777), "وردي", "Rose"),
+    CYAN("cyan", Color(0xFF0891B2), "سماوي", "Cyan"),
+    RED("red", Color(0xFFDC2626), "أحمر", "Crimson"),
+    NAVY("navy", Color(0xFF1E3A8A), "كحلي", "Navy")
 }
 
 enum class LayoutMode(val id: String, val columns: Int, val arLabel: String, val enLabel: String) {
@@ -143,6 +149,11 @@ data class StoreData(
     val categories: List<CategoryItem> = emptyList(),
     val products: List<ProductItem> = emptyList()
 )
+
+private fun formatCleanPrice(price: Double): String {
+    val df = DecimalFormat("0.##", DecimalFormatSymbols(Locale.US))
+    return df.format(price)
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -394,7 +405,7 @@ private fun RhfCatalogApp(
                         }
                         Column {
                             Text(
-                                text = "RHF Prices",
+                                text = if (isArabic) "أسعار منتجات RHF" else "RHF Prices",
                                 color = Color.White,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 19.sp,
@@ -420,16 +431,6 @@ private fun RhfCatalogApp(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
-                    }
-
-                    if (screen != AppScreen.HOME) {
-                        Spacer(Modifier.width(6.dp))
-                        IconButton(onClick = {
-                            selectedCategoryId = null
-                            screen = AppScreen.HOME
-                        }) {
-                            Icon(Icons.Default.ArrowForward, contentDescription = null, tint = Color.White)
-                        }
                     }
                 }
             }
@@ -702,6 +703,7 @@ private fun RhfCatalogApp(
     fullScreenProduct?.let { product ->
         FullScreenImageDialog(
             product = product,
+            isArabic = isArabic,
             onDismiss = { fullScreenProduct = null }
         )
     }
@@ -800,40 +802,6 @@ private fun HomeView(
                     isArabic = isArabic,
                     onClick = { onOpenCategory(cat.id) }
                 )
-            }
-
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF134E5E),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.Storage, contentDescription = null, tint = Color.White)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isArabic) "قاعدة البيانات المحلية (أوفلاين)" else "Offline Local Catalog",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = if (data.lastSync.isNotBlank())
-                                    "${if (isArabic) "آخر تحديث:" else "Last sync:"} ${data.lastSync}"
-                                else
-                                    (if (isArabic) "جاهز للمزامنة مع GitHub" else "Ready to sync with GitHub"),
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -1073,6 +1041,8 @@ private fun ProductTile(
     } else {
         if (isArabic) "حبة" else "Piece"
     }
+    val priceText = formatCleanPrice(product.price)
+    val currencyText = if (isArabic) "﷼" else "SAR"
 
     if (layoutMode == LayoutMode.LIST) {
         Surface(
@@ -1109,17 +1079,17 @@ private fun ProductTile(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(product.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(product.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Spacer(Modifier.height(6.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "${product.price} ${if (isArabic) "ر.س" else "SAR"}",
+                            text = "$priceText $currencyText",
                             color = accent.color,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
+                            fontSize = 16.sp
                         )
                         Surface(
                             color = accent.color.copy(alpha = 0.14f),
@@ -1128,7 +1098,7 @@ private fun ProductTile(
                             Text(
                                 text = unitText,
                                 color = accent.color,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -1168,19 +1138,20 @@ private fun ProductTile(
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = product.name,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = if (compact) 10.sp else 12.sp,
-                    maxLines = 1,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (compact) 12.sp else 15.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${product.price} • $unitText",
+                    text = "$priceText $currencyText • $unitText",
                     color = accent.color,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 9.sp else 11.sp,
+                    fontSize = if (compact) 10.sp else 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1192,12 +1163,15 @@ private fun ProductTile(
 @Composable
 private fun FullScreenImageDialog(
     product: ProductItem,
+    isArabic: Boolean,
     onDismiss: () -> Unit
 ) {
     val bitmap = remember(product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
     var scale by remember { mutableStateOf(1f) }
     var offsetX by remember { mutableStateOf(0f) }
     var offsetY by remember { mutableStateOf(0f) }
+    val priceText = formatCleanPrice(product.price)
+    val currencyText = if (isArabic) "﷼" else "SAR"
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1246,7 +1220,7 @@ private fun FullScreenImageDialog(
             ) {
                 Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(10.dp)) {
                     Text(
-                        text = "${product.name} • ${product.price} ر.س (${product.unit})",
+                        text = "${product.name} • $priceText $currencyText (${product.unit})",
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         fontSize = 13.sp
@@ -1377,8 +1351,8 @@ private fun SettingsView(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(if (isArabic) "تخصيص الألوان" else "Accent Color", fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AccentPreset.entries.forEach { preset ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(AccentPreset.entries) { preset ->
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
@@ -1413,10 +1387,7 @@ private fun SettingsView(
                         Text("${if (isArabic) "آخر مزامنة" else "Last sync"}: $lastSync", fontSize = 12.sp)
                     }
                     Text(
-                        text = if (isArabic)
-                            "تعديل وتطوير وبرمجة أبو عبدالله"
-                        else
-                            "Modified, Developed & Coded by Abu Abdullah",
+                        text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
                         color = accent.color,
                         fontWeight = FontWeight.Medium
                     )
