@@ -71,11 +71,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -192,6 +194,7 @@ class MainActivity : ComponentActivity() {
             var syncUrl by rememberSaveable {
                 mutableStateOf(prefs.getString("sync_url", DEFAULT_SYNC_URL) ?: DEFAULT_SYNC_URL)
             }
+            var showSplash by rememberSaveable { mutableStateOf(true) }
 
             val accent = remember(accentId) {
                 AccentPreset.entries.firstOrNull { it.id == accentId } ?: AccentPreset.GOLD
@@ -244,46 +247,136 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
                 MaterialTheme(colorScheme = colorScheme) {
-                    RhfCatalogApp(
-                        isDark = isDark,
-                        onToggleDark = {
-                            isDark = it
-                            prefs.edit().putBoolean("dark_mode", it).apply()
+                    AnimatedContent(
+                        targetState = showSplash,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(250)) togetherWith fadeOut(animationSpec = tween(300))
                         },
-                        accent = accent,
-                        onSelectAccent = {
-                            accentId = it.id
-                            prefs.edit().putString("accent", it.id).apply()
-                        },
-                        layoutMode = layoutMode,
-                        onSelectLayout = {
-                            layoutId = it.id
-                            prefs.edit().putString("layout_mode", it.id).apply()
-                        },
-                        fontScale = fontScale,
-                        onSelectFontScale = {
-                            fontScaleId = it.id
-                            prefs.edit().putString("font_scale", it.id).apply()
-                        },
-                        isArabic = isArabic,
-                        onToggleLanguage = {
-                            isArabic = it
-                            prefs.edit().putBoolean("is_arabic", it).apply()
-                        },
-                        autoSyncOnLaunch = autoSyncOnLaunch,
-                        onToggleAutoSync = {
-                            autoSyncOnLaunch = it
-                            prefs.edit().putBoolean("auto_sync_on_launch", it).apply()
-                        },
-                        syncUrl = syncUrl,
-                        onSaveSyncUrl = { url ->
-                            val clean = url.trim().replaceFirst(Regex("^Https://", RegexOption.IGNORE_CASE), "https://")
-                            syncUrl = clean
-                            prefs.edit().putString("sync_url", clean).apply()
+                        label = "splash_transition"
+                    ) { isSplash ->
+                        if (isSplash) {
+                            SplashOverlay(
+                                accent = accent,
+                                isArabic = isArabic,
+                                onFinished = { showSplash = false }
+                            )
+                        } else {
+                            RhfCatalogApp(
+                                isDark = isDark,
+                                onToggleDark = {
+                                    isDark = it
+                                    prefs.edit().putBoolean("dark_mode", it).apply()
+                                },
+                                accent = accent,
+                                onSelectAccent = {
+                                    accentId = it.id
+                                    prefs.edit().putString("accent", it.id).apply()
+                                },
+                                layoutMode = layoutMode,
+                                onSelectLayout = {
+                                    layoutId = it.id
+                                    prefs.edit().putString("layout_mode", it.id).apply()
+                                },
+                                fontScale = fontScale,
+                                onSelectFontScale = {
+                                    fontScaleId = it.id
+                                    prefs.edit().putString("font_scale", it.id).apply()
+                                },
+                                isArabic = isArabic,
+                                onToggleLanguage = {
+                                    isArabic = it
+                                    prefs.edit().putBoolean("is_arabic", it).apply()
+                                },
+                                autoSyncOnLaunch = autoSyncOnLaunch,
+                                onToggleAutoSync = {
+                                    autoSyncOnLaunch = it
+                                    prefs.edit().putBoolean("auto_sync_on_launch", it).apply()
+                                },
+                                syncUrl = syncUrl,
+                                onSaveSyncUrl = { url ->
+                                    val clean = url.trim().replaceFirst(Regex("^Https://", RegexOption.IGNORE_CASE), "https://")
+                                    syncUrl = clean
+                                    prefs.edit().putString("sync_url", clean).apply()
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SplashOverlay(
+    accent: AccentPreset,
+    isArabic: Boolean,
+    onFinished: () -> Unit
+) {
+    val fullTitle = if (isArabic)
+        "أسعار منتجات آر إتش إف للهدايا والخردوات"
+    else
+        "RHF Prices"
+    val subtitle = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah"
+
+    var visibleChars by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        for (i in 1..fullTitle.length) {
+            visibleChars = i
+            delay(45)
+        }
+        delay(950)
+        onFinished()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF0B0F17), Color(0xFF153448))
+                )
+            )
+            .clickable(onClick = onFinished)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = Color.White,
+                border = BorderStroke(2.dp, accent.color),
+                shadowElevation = 12.dp,
+                modifier = Modifier.size(170.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.rhf_splash_logo),
+                    contentDescription = "RHF Splash Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Text(
+                text = fullTitle.take(visibleChars),
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                minLines = 2
+            )
+
+            Text(
+                text = subtitle,
+                color = accent.color,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
