@@ -345,25 +345,16 @@ private fun SplashOverlay(
                 contentDescription = "RHF Splash Logo",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
+                    .fillMaxWidth(0.84f)
                     .aspectRatio(0.95f)
                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                     .drawWithContent {
                         drawContent()
                         drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.14f to Color.Black,
-                                0.86f to Color.Black,
-                                1.0f to Color.Transparent
-                            ),
-                            blendMode = BlendMode.DstIn
-                        )
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                0.0f to Color.Transparent,
-                                0.14f to Color.Black,
-                                0.86f to Color.Black,
+                            brush = Brush.radialGradient(
+                                0.0f to Color.Black,
+                                0.62f to Color.Black,
+                                0.92f to Color.Black.copy(alpha = 0.25f),
                                 1.0f to Color.Transparent
                             ),
                             blendMode = BlendMode.DstIn
@@ -1760,6 +1751,11 @@ private fun AdminView(
     var categoryName by remember { mutableStateOf("") }
     var subcategoryName by remember { mutableStateOf("عام") }
 
+    var editingCat by remember { mutableStateOf<CategoryItem?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editSubsText by remember { mutableStateOf("") }
+    var deletingCat by remember { mutableStateOf<CategoryItem?>(null) }
+
     var nameText by remember { mutableStateOf("") }
     var priceText by remember { mutableStateOf("") }
     var selectedUnit by remember { mutableStateOf("حبة") }
@@ -1853,6 +1849,49 @@ private fun AdminView(
                         }
                     ) {
                         Text(if (isArabic) "إضافة القسم" else "Save Category")
+                    }
+                }
+            }
+        }
+
+        if (data.categories.isNotEmpty()) {
+            item {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = if (isArabic) "الأقسام الحالية (${data.categories.size})" else "Categories (${data.categories.size})",
+                            fontWeight = FontWeight.Bold
+                        )
+                        data.categories.forEach { cat ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(cat.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = cat.subcategories.joinToString(" • "),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row {
+                                    IconButton(onClick = {
+                                        editingCat = cat
+                                        editName = cat.name
+                                        editSubsText = cat.subcategories.joinToString(", ")
+                                    }) {
+                                        Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    IconButton(onClick = { deletingCat = cat }) {
+                                        Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2011,6 +2050,94 @@ private fun AdminView(
                 }
             }
         }
+    }
+
+    editingCat?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editingCat = null },
+            title = { Text(if (isArabic) "تعديل القسم" else "Edit Category") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text(if (isArabic) "اسم القسم" else "Name") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editSubsText,
+                        onValueChange = { editSubsText = it },
+                        label = { Text(if (isArabic) "التصنيفات الفرعية (مفصولة بفاصلة)" else "Subcategories") }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val cleanName = editName.trim()
+                    if (cleanName.isNotEmpty()) {
+                        val subs = editSubsText.split(",", "،")
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                        val updatedCats = data.categories.map {
+                            if (it.id == target.id) {
+                                it.copy(name = cleanName, subcategories = subs.ifEmpty { listOf("عام") })
+                            } else {
+                                it
+                            }
+                        }
+                        onUpdateData(
+                            data.copy(categories = updatedCats),
+                            if (isArabic) "تم تعديل القسم" else "Category updated"
+                        )
+                    }
+                    editingCat = null
+                }) {
+                    Text(if (isArabic) "حفظ" else "Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingCat = null }) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            }
+        )
+    }
+
+    deletingCat?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingCat = null },
+            title = { Text(if (isArabic) "حذف القسم" else "Delete Category") },
+            text = {
+                Text(
+                    if (isArabic)
+                        "سيتم حذف القسم «${target.name}» والمنتجات المرتبطة به."
+                    else
+                        "Delete «${target.name}» and its products?"
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val updatedCats = data.categories.filterNot { it.id == target.id }
+                    val updatedProds = data.products.filterNot { it.categoryId == target.id }
+                    if (selectedCatId == target.id) {
+                        selectedCatId = updatedCats.firstOrNull()?.id ?: ""
+                    }
+                    onUpdateData(
+                        data.copy(categories = updatedCats, products = updatedProds),
+                        if (isArabic) "تم حذف القسم" else "Category deleted"
+                    )
+                    deletingCat = null
+                }) {
+                    Text(if (isArabic) "حذف" else "Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingCat = null }) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            }
+        )
     }
 }
 
