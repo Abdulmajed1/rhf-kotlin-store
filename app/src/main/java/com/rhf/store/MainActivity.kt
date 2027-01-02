@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
+import android.util.LruCache
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,6 +109,8 @@ private const val WHATSAPP_PHONE_INTL = "966580001577"
 private const val WHATSAPP_PHONE_DISPLAY = "0580001577"
 private const val DEFAULT_SYNC_URL =
     "https://raw.githubusercontent.com/Abdulmajed1/rhf-kotlin-store/refs/heads/main/products.json"
+
+private val bitmapCache = object : LruCache<Int, ImageBitmap>(64) {}
 
 enum class AccentPreset(val id: String, val color: Color, val arName: String, val enName: String) {
     GOLD("gold", Color(0xFFD97706), "ذهبي / برتقالي", "Gold / Amber"),
@@ -250,7 +253,7 @@ class MainActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = showSplash,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(250)) togetherWith fadeOut(animationSpec = tween(300))
+                            fadeIn(animationSpec = tween(140)) togetherWith fadeOut(animationSpec = tween(140))
                         },
                         label = "splash_transition"
                     ) { isSplash ->
@@ -322,13 +325,13 @@ private fun SplashOverlay(
     var visibleChars by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
-        val typingDurationMs = if (isArabic) 3500L else 3000L
-        val charDelayMs = (typingDurationMs / fullTitle.length.coerceAtLeast(1)).coerceAtLeast(40L)
+        val typingDurationMs = if (isArabic) 2500L else 2000L
+        val charDelayMs = (typingDurationMs / fullTitle.length.coerceAtLeast(1)).coerceAtLeast(30L)
         for (i in 1..fullTitle.length) {
             visibleChars = i
             delay(charDelayMs)
         }
-        delay(2000L)
+        delay(1000L)
         onFinished()
     }
 
@@ -350,16 +353,20 @@ private fun SplashOverlay(
         ) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = Color.White,
+                color = Color(0xFF0B0F17),
                 border = BorderStroke(2.dp, accent.color),
                 shadowElevation = 12.dp,
-                modifier = Modifier.size(170.dp)
+                modifier = Modifier
+                    .fillMaxWidth(0.74f)
+                    .aspectRatio(1.1f)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.rhf_splash_logo),
                     contentDescription = "RHF Splash Logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp)
                 )
             }
 
@@ -419,7 +426,7 @@ private fun RhfCatalogApp(
 
     LaunchedEffect(statusMessage) {
         if (statusMessage != null) {
-            delay(3000)
+            delay(2500)
             statusMessage = null
         }
     }
@@ -433,17 +440,6 @@ private fun RhfCatalogApp(
             repeatMode = RepeatMode.Restart
         ),
         label = "sync_rotation"
-    )
-
-    val toastTransition = rememberInfiniteTransition(label = "toast_pulse")
-    val toastAlpha by toastTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "toast_alpha"
     )
 
     fun syncFromGitHub(silent: Boolean = false) {
@@ -466,9 +462,9 @@ private fun RhfCatalogApp(
                 storeData = parsed
                 if (!silent) {
                     statusMessage = if (isArabic)
-                        "تم تحديث الأقسام والمنتجات والصور ✅"
+                        "تم تحديث الأقسام والمنتجات والصور"
                     else
-                        "Catalog synced successfully ✅"
+                        "Catalog synced successfully"
                 }
             } catch (e: Exception) {
                 if (!silent) {
@@ -503,24 +499,24 @@ private fun RhfCatalogApp(
     val homeInteraction = remember { MutableInteractionSource() }
     val homePressed by homeInteraction.collectIsPressedAsState()
     val homeScale by animateFloatAsState(
-        targetValue = if (homePressed) 0.90f else 1f,
-        animationSpec = tween(120, easing = FastOutSlowInEasing),
+        targetValue = if (homePressed) 0.94f else 1f,
+        animationSpec = tween(90, easing = FastOutSlowInEasing),
         label = "home_scale"
     )
 
     val syncInteraction = remember { MutableInteractionSource() }
     val syncPressed by syncInteraction.collectIsPressedAsState()
     val syncScale by animateFloatAsState(
-        targetValue = if (syncPressed) 0.93f else 1f,
-        animationSpec = tween(120, easing = FastOutSlowInEasing),
+        targetValue = if (syncPressed) 0.95f else 1f,
+        animationSpec = tween(90, easing = FastOutSlowInEasing),
         label = "sync_scale"
     )
 
     val settingsInteraction = remember { MutableInteractionSource() }
     val settingsPressed by settingsInteraction.collectIsPressedAsState()
     val settingsScale by animateFloatAsState(
-        targetValue = if (settingsPressed) 0.90f else 1f,
-        animationSpec = tween(120, easing = FastOutSlowInEasing),
+        targetValue = if (settingsPressed) 0.94f else 1f,
+        animationSpec = tween(90, easing = FastOutSlowInEasing),
         label = "settings_scale"
     )
 
@@ -542,38 +538,23 @@ private fun RhfCatalogApp(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Surface(
-                            color = accent.color.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.Diamond, contentDescription = null, tint = accent.color)
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = if (isArabic)
-                                    "أسعار منتجات آر إتش إف للهدايا والخردوات"
-                                else
-                                    "RHF Prices",
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = (16f * fontScale.factor).sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 12.sp
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabic)
+                                "أسعار منتجات آر إتش إف للهدايا والخردوات"
+                            else
+                                "RHF Prices",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = (16f * fontScale.factor).sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 12.sp
+                        )
                     }
 
                     Spacer(Modifier.width(8.dp))
@@ -597,59 +578,40 @@ private fun RhfCatalogApp(
             Column(modifier = Modifier.fillMaxWidth()) {
                 AnimatedVisibility(
                     visible = statusMessage != null,
-                    enter = fadeIn(animationSpec = tween(180)) +
-                        slideInVertically(animationSpec = tween(220)) { it / 2 },
-                    exit = fadeOut(animationSpec = tween(220)) +
-                        slideOutVertically(animationSpec = tween(220)) { it / 2 },
+                    enter = fadeIn(animationSpec = tween(100)) +
+                        slideInVertically(animationSpec = tween(120)) { it / 3 },
+                    exit = fadeOut(animationSpec = tween(100)) +
+                        slideOutVertically(animationSpec = tween(120)) { it / 3 },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                        .padding(horizontal = 24.dp, vertical = 6.dp)
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
-                            color = Color(0xFF181A1B).copy(alpha = toastAlpha),
+                            color = Color(0xFF181A1B),
                             shape = CircleShape,
-                            shadowElevation = 8.dp,
+                            shadowElevation = 6.dp,
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = statusMessage.orEmpty(),
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Surface(
-                                    color = Color(0xFF25D366),
-                                    shape = CircleShape,
-                                    modifier = Modifier.size(22.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Outlined.Chat,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = statusMessage.orEmpty(),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                            )
                         }
                     }
                 }
 
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 10.dp
+                    shadowElevation = 8.dp
                 ) {
                     Row(
                         modifier = Modifier
@@ -696,7 +658,7 @@ private fun RhfCatalogApp(
                         Surface(
                             color = accent.color,
                             shape = RoundedCornerShape(18.dp),
-                            shadowElevation = 6.dp,
+                            shadowElevation = 4.dp,
                             modifier = Modifier
                                 .scale(syncScale)
                                 .clip(RoundedCornerShape(18.dp))
@@ -767,7 +729,7 @@ private fun RhfCatalogApp(
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(160))
+                    fadeIn(animationSpec = tween(80)) togetherWith fadeOut(animationSpec = tween(60))
                 },
                 label = "screen_transition",
                 modifier = Modifier.fillMaxSize()
@@ -845,7 +807,7 @@ private fun RhfCatalogApp(
         val keyboardController = LocalSoftwareKeyboardController.current
 
         LaunchedEffect(Unit) {
-            delay(80)
+            delay(60)
             focusRequester.requestFocus()
             keyboardController?.show()
         }
@@ -1172,14 +1134,14 @@ private fun CategoryProductsView(
     isArabic: Boolean,
     onOpenImage: (ProductItem) -> Unit
 ) {
-    val subs = remember(category) {
-        val list = mutableListOf(if (isArabic) "الكل" else "All")
-        category?.subcategories?.forEach { if (!list.contains(it)) list.add(it) }
+    val allLabel = if (isArabic) "الكل" else "All"
+    val subs = remember(category, allLabel) {
+        val list = mutableListOf(allLabel)
+        category?.subcategories?.forEach { if (it.isNotBlank() && !list.contains(it)) list.add(it) }
         list
     }
-    var selectedSub by remember { mutableStateOf(subs.first()) }
-    val shown = remember(products, selectedSub, isArabic) {
-        val allLabel = if (isArabic) "الكل" else "All"
+    var selectedSub by remember(category?.id) { mutableStateOf(allLabel) }
+    val shown = remember(products, selectedSub, allLabel) {
         if (selectedSub == allLabel) products else products.filter { it.subcategory == selectedSub }
     }
 
@@ -1229,7 +1191,7 @@ private fun ProductTile(
     isArabic: Boolean,
     onClick: () -> Unit
 ) {
-    val bitmap = remember(product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
+    val bitmap = remember(product.id, product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
     val unitText = if (product.unit == "درزن") {
         if (isArabic) "درزن" else "Dozen"
     } else {
@@ -1347,7 +1309,7 @@ private fun FullScreenImageDialog(
     isArabic: Boolean,
     onDismiss: () -> Unit
 ) {
-    val bitmap = remember(product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
+    val bitmap = remember(product.id, product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
     var scale by remember { mutableStateOf(1f) }
     var offsetX by remember { mutableStateOf(0f) }
     var offsetY by remember { mutableStateOf(0f) }
@@ -1729,6 +1691,14 @@ private fun AdminView(
     var selectedCatId by remember(data.categories) {
         mutableStateOf(data.categories.firstOrNull()?.id ?: "")
     }
+    val activeCategory = data.categories.firstOrNull { it.id == selectedCatId }
+    val activeSubs = remember(activeCategory) {
+        val list = activeCategory?.subcategories?.filter { it.isNotBlank() }.orEmpty()
+        if (list.isEmpty()) listOf("عام") else list
+    }
+    var selectedSub by remember(selectedCatId, activeSubs) {
+        mutableStateOf(activeSubs.first())
+    }
     var pickedBase64 by remember { mutableStateOf("") }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -1798,9 +1768,10 @@ private fun AdminView(
                             }
                             val targetCat = updatedCats.first { it.name == cleanCat }
                             selectedCatId = targetCat.id
+                            selectedSub = sub
                             onUpdateData(
                                 data.copy(categories = updatedCats),
-                                if (isArabic) "تمت إضافة القسم بنجاح ✅" else "Category saved ✅"
+                                if (isArabic) "تمت إضافة القسم/التصنيف بنجاح" else "Category saved"
                             )
                             categoryName = ""
                             subcategoryName = "عام"
@@ -1840,12 +1811,20 @@ private fun AdminView(
                         }
                     }
 
+                    Text(
+                        text = if (isArabic) "اختر القسم الرئيسي:" else "Category:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(data.categories, key = { it.id }) { cat ->
                             val chipIcon = categoryIconForNameOrNull(cat.name) ?: Icons.Outlined.Category
                             FilterChip(
                                 selected = selectedCatId == cat.id,
-                                onClick = { selectedCatId = cat.id },
+                                onClick = {
+                                    selectedCatId = cat.id
+                                    selectedSub = cat.subcategories.firstOrNull() ?: "عام"
+                                },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = chipIcon,
@@ -1858,12 +1837,27 @@ private fun AdminView(
                         }
                     }
 
+                    Text(
+                        text = if (isArabic) "اختر التصنيف الفرعي:" else "Subcategory:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(activeSubs) { sub ->
+                            FilterChip(
+                                selected = selectedSub == sub,
+                                onClick = { selectedSub = sub },
+                                label = { Text(sub) }
+                            )
+                        }
+                    }
+
                     OutlinedButton(onClick = { imagePicker.launch("image/*") }) {
                         Icon(Icons.Default.Upload, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (pickedBase64.isNotEmpty())
-                                (if (isArabic) "تم اختيار الصورة ✓" else "Image selected ✓")
+                                (if (isArabic) "تم اختيار الصورة" else "Image selected")
                             else
                                 (if (isArabic) "اختيار صورة (دقة أصلية)" else "Pick image")
                         )
@@ -1874,11 +1868,13 @@ private fun AdminView(
                             val price = priceText.toDoubleOrNull() ?: 0.0
                             val catId = selectedCatId.ifBlank { data.categories.firstOrNull()?.id ?: "cat_default" }
                             if (nameText.isBlank()) return@Button
-                            val catSub = data.categories.firstOrNull { it.id == catId }?.subcategories?.firstOrNull() ?: "عام"
+                            val subToSave = selectedSub.ifBlank {
+                                data.categories.firstOrNull { it.id == catId }?.subcategories?.firstOrNull() ?: "عام"
+                            }
                             val newProd = ProductItem(
                                 id = "p_${System.currentTimeMillis()}",
                                 categoryId = catId,
-                                subcategory = catSub,
+                                subcategory = subToSave,
                                 name = nameText.trim(),
                                 price = price,
                                 unit = selectedUnit,
@@ -1887,7 +1883,7 @@ private fun AdminView(
                             val updated = data.copy(products = data.products + newProd)
                             onUpdateData(
                                 updated,
-                                if (isArabic) "تم حفظ المنتج وتحديث products.json ✅" else "Product saved ✅"
+                                if (isArabic) "تم حفظ المنتج في ($subToSave)" else "Product saved"
                             )
                             nameText = ""
                             priceText = ""
@@ -1896,6 +1892,46 @@ private fun AdminView(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(if (isArabic) "حفظ المنتج وتصدير products.json" else "Save & Export")
+                    }
+                }
+            }
+        }
+
+        if (data.products.isNotEmpty()) {
+            item {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (isArabic) "المنتجات الحالية (${data.products.size})" else "Products (${data.products.size})",
+                            fontWeight = FontWeight.Bold
+                        )
+                        data.products.forEach { product ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(product.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${product.subcategory} • ${formatCleanPrice(product.price)} ${if (isArabic) "ريال" else "SAR"}",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val updated = data.copy(products = data.products.filterNot { it.id == product.id })
+                                        onUpdateData(
+                                            updated,
+                                            if (isArabic) "تم حذف المنتج" else "Product deleted"
+                                        )
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1914,10 +1950,16 @@ private fun encodeUriToBase64Original(context: Context, uri: Uri): String {
 
 private fun decodeBase64Bitmap(base64: String): ImageBitmap? {
     if (base64.isBlank()) return null
+    val key = base64.hashCode()
+    bitmapCache.get(key)?.let { return it }
     return try {
         val clean = base64.substringAfter("base64,", base64)
         val bytes = Base64.decode(clean, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        if (decoded != null) {
+            bitmapCache.put(key, decoded)
+        }
+        decoded
     } catch (_: Exception) {
         null
     }
