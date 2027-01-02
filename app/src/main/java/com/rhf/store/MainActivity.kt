@@ -60,13 +60,14 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -393,18 +394,43 @@ private fun WhatsAppGlyph(
     modifier: Modifier = Modifier.size(20.dp)
 ) {
     Canvas(modifier = modifier) {
-        val stroke = size.minDimension * 0.11f
-        drawCircle(
+        val w = size.width
+        val h = size.height
+        val stroke = size.minDimension * 0.085f
+
+        val bubblePath = Path().apply {
+            moveTo(w * 0.50f, h * 0.12f)
+            cubicTo(w * 0.72f, h * 0.12f, w * 0.88f, h * 0.28f, w * 0.88f, h * 0.49f)
+            cubicTo(w * 0.88f, h * 0.70f, w * 0.72f, h * 0.86f, w * 0.50f, h * 0.86f)
+            cubicTo(w * 0.43f, h * 0.86f, w * 0.36f, h * 0.84f, w * 0.30f, h * 0.81f)
+            lineTo(w * 0.14f, h * 0.88f)
+            lineTo(w * 0.20f, h * 0.70f)
+            cubicTo(w * 0.15f, h * 0.64f, w * 0.12f, h * 0.57f, w * 0.12f, h * 0.49f)
+            cubicTo(w * 0.12f, h * 0.28f, w * 0.28f, h * 0.12f, w * 0.50f, h * 0.12f)
+            close()
+        }
+
+        val handsetPath = Path().apply {
+            moveTo(w * 0.34f, h * 0.35f)
+            lineTo(w * 0.41f, h * 0.35f)
+            lineTo(w * 0.45f, h * 0.45f)
+            lineTo(w * 0.40f, h * 0.49f)
+            cubicTo(w * 0.43f, h * 0.55f, w * 0.48f, h * 0.60f, w * 0.54f, h * 0.63f)
+            lineTo(w * 0.58f, h * 0.58f)
+            lineTo(w * 0.68f, h * 0.62f)
+            lineTo(w * 0.68f, h * 0.69f)
+            cubicTo(w * 0.56f, h * 0.71f, w * 0.42f, h * 0.61f, w * 0.34f, h * 0.35f)
+            close()
+        }
+
+        drawPath(
+            path = bubblePath,
             color = tint,
-            radius = size.minDimension * 0.42f,
-            style = Stroke(width = stroke)
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        drawLine(
-            color = tint,
-            start = Offset(size.width * 0.34f, size.height * 0.36f),
-            end = Offset(size.width * 0.66f, size.height * 0.64f),
-            strokeWidth = stroke * 1.15f,
-            cap = StrokeCap.Round
+        drawPath(
+            path = handsetPath,
+            color = tint
         )
     }
 }
@@ -592,43 +618,11 @@ private fun RhfCatalogApp(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
-                                    color = Color.White.copy(alpha = 0.8f),
-                                    fontSize = 12.sp
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            val uri = Uri.parse("https://wa.me/$WHATSAPP_PHONE_INTL")
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = if (isArabic) "تواصل" else "Contact",
-                                        color = accent.color,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Surface(
-                                        color = accent.color,
-                                        shape = RoundedCornerShape(6.dp),
-                                        modifier = Modifier.size(20.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            WhatsAppGlyph(tint = Color.White, modifier = Modifier.size(13.dp))
-                                        }
-                                    }
-                                }
-                            }
+                            Text(
+                                text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 12.sp
+                            )
                         }
                     }
 
@@ -1572,6 +1566,8 @@ private fun SettingsView(
     onToggleAutoSync: (Boolean) -> Unit,
     lastSync: String
 ) {
+    val context = LocalContext.current
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 14.dp),
@@ -1775,11 +1771,43 @@ private fun SettingsView(
                     if (lastSync.isNotBlank()) {
                         Text("${if (isArabic) "آخر مزامنة" else "Last sync"}: $lastSync", fontSize = 12.sp)
                     }
-                    Text(
-                        text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
-                        color = accent.color,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isArabic) "تعديل وتطوير أبو عبدالله" else "Modified & Developed by Abu Abdullah",
+                            color = accent.color,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    val uri = Uri.parse("https://wa.me/$WHATSAPP_PHONE_INTL")
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                }
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "تواصل" else "Contact",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Surface(
+                                color = accent.color,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    WhatsAppGlyph(tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
