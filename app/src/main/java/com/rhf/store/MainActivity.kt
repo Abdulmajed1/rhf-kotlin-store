@@ -322,11 +322,13 @@ private fun SplashOverlay(
     var visibleChars by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
+        val typingDurationMs = if (isArabic) 3500L else 3000L
+        val charDelayMs = (typingDurationMs / fullTitle.length.coerceAtLeast(1)).coerceAtLeast(40L)
         for (i in 1..fullTitle.length) {
             visibleChars = i
-            delay(45)
+            delay(charDelayMs)
         }
-        delay(950)
+        delay(2000L)
         onFinished()
     }
 
