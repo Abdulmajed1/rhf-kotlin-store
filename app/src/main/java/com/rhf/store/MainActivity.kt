@@ -12,7 +12,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -26,7 +25,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -56,12 +54,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -250,59 +251,51 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
                 MaterialTheme(colorScheme = colorScheme) {
-                    AnimatedContent(
-                        targetState = showSplash,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(100)) togetherWith fadeOut(animationSpec = tween(100))
-                        },
-                        label = "splash_transition"
-                    ) { isSplash ->
-                        if (isSplash) {
-                            SplashOverlay(
-                                accent = accent,
-                                isArabic = isArabic,
-                                onFinished = { showSplash = false }
-                            )
-                        } else {
-                            RhfCatalogApp(
-                                isDark = isDark,
-                                onToggleDark = {
-                                    isDark = it
-                                    prefs.edit().putBoolean("dark_mode", it).apply()
-                                },
-                                accent = accent,
-                                onSelectAccent = {
-                                    accentId = it.id
-                                    prefs.edit().putString("accent", it.id).apply()
-                                },
-                                layoutMode = layoutMode,
-                                onSelectLayout = {
-                                    layoutId = it.id
-                                    prefs.edit().putString("layout_mode", it.id).apply()
-                                },
-                                fontScale = fontScale,
-                                onSelectFontScale = {
-                                    fontScaleId = it.id
-                                    prefs.edit().putString("font_scale", it.id).apply()
-                                },
-                                isArabic = isArabic,
-                                onToggleLanguage = {
-                                    isArabic = it
-                                    prefs.edit().putBoolean("is_arabic", it).apply()
-                                },
-                                autoSyncOnLaunch = autoSyncOnLaunch,
-                                onToggleAutoSync = {
-                                    autoSyncOnLaunch = it
-                                    prefs.edit().putBoolean("auto_sync_on_launch", it).apply()
-                                },
-                                syncUrl = syncUrl,
-                                onSaveSyncUrl = { url ->
-                                    val clean = url.trim().replaceFirst(Regex("^Https://", RegexOption.IGNORE_CASE), "https://")
-                                    syncUrl = clean
-                                    prefs.edit().putString("sync_url", clean).apply()
-                                }
-                            )
-                        }
+                    if (showSplash) {
+                        SplashOverlay(
+                            accent = accent,
+                            isArabic = isArabic,
+                            onFinished = { showSplash = false }
+                        )
+                    } else {
+                        RhfCatalogApp(
+                            isDark = isDark,
+                            onToggleDark = {
+                                isDark = it
+                                prefs.edit().putBoolean("dark_mode", it).apply()
+                            },
+                            accent = accent,
+                            onSelectAccent = {
+                                accentId = it.id
+                                prefs.edit().putString("accent", it.id).apply()
+                            },
+                            layoutMode = layoutMode,
+                            onSelectLayout = {
+                                layoutId = it.id
+                                prefs.edit().putString("layout_mode", it.id).apply()
+                            },
+                            fontScale = fontScale,
+                            onSelectFontScale = {
+                                fontScaleId = it.id
+                                prefs.edit().putString("font_scale", it.id).apply()
+                            },
+                            isArabic = isArabic,
+                            onToggleLanguage = {
+                                isArabic = it
+                                prefs.edit().putBoolean("is_arabic", it).apply()
+                            },
+                            autoSyncOnLaunch = autoSyncOnLaunch,
+                            onToggleAutoSync = {
+                                autoSyncOnLaunch = it
+                                prefs.edit().putBoolean("auto_sync_on_launch", it).apply()
+                            },
+                            syncUrl = syncUrl,
+                            onSaveSyncUrl = { url ->
+                                val clean = url.trim().replaceFirst(Regex("^Https://", RegexOption.IGNORE_CASE), "https://")
+                                syncUrl = clean
+                                prefs.edit().putString("sync_url", clean).apply()
+                            }
+                        )
                     }
                 }
             }
@@ -354,6 +347,28 @@ private fun SplashOverlay(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .aspectRatio(0.95f)
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.14f to Color.Black,
+                                0.86f to Color.Black,
+                                1.0f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0.0f to Color.Transparent,
+                                0.14f to Color.Black,
+                                0.86f to Color.Black,
+                                1.0f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
             )
 
             Text(
@@ -604,7 +619,7 @@ private fun RhfCatalogApp(
                         Surface(
                             color = Color(0xFF181A1B),
                             shape = CircleShape,
-                            shadowElevation = 6.dp,
+                            shadowElevation = 4.dp,
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
                         ) {
                             Text(
@@ -622,7 +637,7 @@ private fun RhfCatalogApp(
 
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 8.dp
+                    shadowElevation = 4.dp
                 ) {
                     Row(
                         modifier = Modifier
@@ -669,7 +684,7 @@ private fun RhfCatalogApp(
                         Surface(
                             color = accent.color,
                             shape = RoundedCornerShape(18.dp),
-                            shadowElevation = 4.dp,
+                            shadowElevation = 2.dp,
                             modifier = Modifier
                                 .scale(syncScale)
                                 .clip(RoundedCornerShape(18.dp))
@@ -755,9 +770,12 @@ private fun RhfCatalogApp(
 
                 AppScreen.CATEGORY -> {
                     val cat = storeData.categories.firstOrNull { it.id == selectedCategoryId }
+                    val catProducts = remember(storeData.products, selectedCategoryId) {
+                        storeData.products.filter { it.categoryId == selectedCategoryId }
+                    }
                     CategoryProductsView(
                         category = cat,
-                        products = storeData.products.filter { it.categoryId == selectedCategoryId },
+                        products = catProducts,
                         accent = accent,
                         layoutMode = layoutMode,
                         fontScale = fontScale,
@@ -893,6 +911,10 @@ private fun HomeView(
         else data.products.filter { it.name.contains(q, ignoreCase = true) }
     }
 
+    val productCountsByCat = remember(data.products) {
+        data.products.groupingBy { it.categoryId }.eachCount()
+    }
+
     val spacing = when (layoutMode) {
         LayoutMode.LIST -> 10.dp
         LayoutMode.GRID_2 -> 12.dp
@@ -961,7 +983,7 @@ private fun HomeView(
             }
 
             items(data.categories, key = { it.id }) { cat ->
-                val count = data.products.count { it.categoryId == cat.id }
+                val count = productCountsByCat[cat.id] ?: 0
                 CategoryTile(
                     category = cat,
                     count = count,
@@ -1022,7 +1044,7 @@ private fun CategoryTile(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-            shadowElevation = if (isTwoGrid) 3.dp else 1.dp,
+            shadowElevation = if (isTwoGrid) 2.dp else 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
