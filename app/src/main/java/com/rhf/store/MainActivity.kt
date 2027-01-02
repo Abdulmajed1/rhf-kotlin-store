@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1355,6 +1356,8 @@ private fun ProductTile(
     val piecePriceText = if (isDozen && product.price > 0.0) formatCleanPrice(product.price / 12.0) else null
 
     val basePriceSp = (if (layoutMode == LayoutMode.LIST) 20f else if (layoutMode == LayoutMode.GRID_5) 13f else 18f) * fontScale.factor
+    val piecePriceSp = (basePriceSp * 0.78f).coerceAtLeast(if (layoutMode == LayoutMode.GRID_5) 11f else 13f)
+
     val priceAnnotated = buildAnnotatedString {
         withStyle(SpanStyle(fontSize = basePriceSp.sp, fontWeight = FontWeight.ExtraBold)) {
             append(priceText)
@@ -1404,9 +1407,10 @@ private fun ProductTile(
                     Text(text = priceAnnotated, color = accent.color)
                     if (piecePriceText != null) {
                         Text(
-                            text = if (isArabic) "سعر الحبة: $piecePriceText $currencyText" else "Piece: $piecePriceText $currencyText",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (isArabic) "الحبة: $piecePriceText $currencyText" else "Pc: $piecePriceText $currencyText",
+                            fontSize = piecePriceSp.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent.color
                         )
                     }
                 }
@@ -1462,8 +1466,9 @@ private fun ProductTile(
                 if (piecePriceText != null) {
                     Text(
                         text = if (isArabic) "الحبة: $piecePriceText $currencyText" else "Pc: $piecePriceText $currencyText",
-                        fontSize = if (compact) 9.sp else 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = piecePriceSp.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent.color,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1793,7 +1798,7 @@ private fun SettingsView(
                                 .padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = if (isArabic) "تواصل" else "Contact",
+                                text = if (isArabic) "للتواصل" else "Contact",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
