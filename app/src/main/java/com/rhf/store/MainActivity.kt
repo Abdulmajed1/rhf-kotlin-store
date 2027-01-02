@@ -107,7 +107,6 @@ import java.util.Locale
 private const val ADMIN_PIN = "0580"
 private const val PREFS_NAME = "rhf_store_prefs"
 private const val WHATSAPP_PHONE_INTL = "966580001577"
-private const val WHATSAPP_PHONE_DISPLAY = "0580001577"
 private const val DEFAULT_SYNC_URL =
     "https://raw.githubusercontent.com/Abdulmajed1/rhf-kotlin-store/refs/heads/main/products.json"
 
@@ -124,11 +123,11 @@ enum class AccentPreset(val id: String, val color: Color, val arName: String, va
 }
 
 enum class LayoutMode(val id: String, val columns: Int, val arLabel: String, val enLabel: String) {
+    LIST("list", 1, "عمودي", "List"),
     GRID_2("grid_2", 2, "مربعين (2)", "2 Grid"),
     GRID_3("grid_3", 3, "3 مربعات", "3 Grid"),
     GRID_4("grid_4", 4, "4 مربعات", "4 Grid"),
-    GRID_5("grid_5", 5, "5 مربعات", "5 Grid"),
-    LIST("list", 1, "عمودي", "List")
+    GRID_5("grid_5", 5, "5 مربعات", "5 Grid")
 }
 
 enum class FontScalePreset(val id: String, val factor: Float, val arLabel: String, val enLabel: String) {
@@ -756,7 +755,9 @@ private fun RhfCatalogApp(
                         selectedCategoryId = catId
                         screen = AppScreen.CATEGORY
                     },
-                    onOpenImage = { fullScreenProduct = it }
+                    onOpenImage = { product ->
+                        if (hasProductImage(product)) fullScreenProduct = product
+                    }
                 )
 
                 AppScreen.CATEGORY -> {
@@ -771,7 +772,9 @@ private fun RhfCatalogApp(
                         layoutMode = layoutMode,
                         fontScale = fontScale,
                         isArabic = isArabic,
-                        onOpenImage = { fullScreenProduct = it }
+                        onOpenImage = { product ->
+                            if (hasProductImage(product)) fullScreenProduct = product
+                        }
                     )
                 }
 
@@ -876,11 +879,13 @@ private fun RhfCatalogApp(
     }
 
     fullScreenProduct?.let { product ->
-        FullScreenImageDialog(
-            product = product,
-            isArabic = isArabic,
-            onDismiss = { fullScreenProduct = null }
-        )
+        if (hasProductImage(product)) {
+            FullScreenImageDialog(
+                product = product,
+                isArabic = isArabic,
+                onDismiss = { fullScreenProduct = null }
+            )
+        }
     }
 }
 
@@ -1110,6 +1115,7 @@ private fun CategorySquareBadge(
 private fun categoryIconForNameOrNull(name: String): ImageVector? {
     val n = name.lowercase(Locale.getDefault())
     return when {
+        n == "whatsapp" -> Icons.Outlined.Chat
         listOf("لعب", "ألعاب", "العاب", "اطفال", "أطفال", "دمية", "toy", "game").any { n.contains(it) } ->
             Icons.Outlined.SportsEsports
         n.contains("مخمر") -> Icons.Outlined.WaterDrop
@@ -1248,6 +1254,33 @@ private fun CategoryProductsView(
     }
 }
 
+private fun hasProductImage(product: ProductItem): Boolean =
+    product.imageBase64.isNotBlank() || product.imageUrl.isNotBlank()
+
+@Composable
+private fun NoImagePlaceholder(isArabic: Boolean, compact: Boolean = false) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(6.dp)
+    ) {
+        Icon(
+            Icons.Outlined.HideImage,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(if (compact) 18.dp else 26.dp)
+        )
+        Text(
+            text = if (isArabic) "لا توجد صورة" else "No Image",
+            fontSize = if (compact) 9.sp else 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2
+        )
+    }
+}
+
 @Composable
 private fun ProductTile(
     product: ProductItem,
@@ -1258,6 +1291,7 @@ private fun ProductTile(
     onClick: () -> Unit
 ) {
     val bitmap = remember(product.id, product.imageBase64) { decodeBase64Bitmap(product.imageBase64) }
+    val canOpenImage = bitmap != null || product.imageUrl.isNotBlank()
     val unitText = if (product.unit == "درزن") {
         if (isArabic) "درزن" else "Dozen"
     } else {
@@ -1284,7 +1318,7 @@ private fun ProductTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onClick)
+                .then(if (canOpenImage) Modifier.clickable(onClick = onClick) else Modifier)
         ) {
             Row(
                 modifier = Modifier.padding(12.dp),
@@ -1305,7 +1339,7 @@ private fun ProductTile(
                         )
                     } else {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Image, contentDescription = null)
+                            NoImagePlaceholder(isArabic = isArabic, compact = true)
                         }
                     }
                 }
@@ -1326,7 +1360,7 @@ private fun ProductTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onClick)
+                .then(if (canOpenImage) Modifier.clickable(onClick = onClick) else Modifier)
         ) {
             Column(modifier = Modifier.padding(if (compact) 4.dp else 8.dp)) {
                 Surface(
@@ -1345,7 +1379,7 @@ private fun ProductTile(
                         )
                     } else {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Image, contentDescription = null)
+                            NoImagePlaceholder(isArabic = isArabic, compact = compact)
                         }
                     }
                 }
@@ -1463,7 +1497,6 @@ private fun SettingsView(
     lastSync: String
 ) {
     val context = LocalContext.current
-    val gridModes = remember { LayoutMode.entries.filter { it != LayoutMode.LIST } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1606,16 +1639,11 @@ private fun SettingsView(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(if (isArabic) "شكل العرض" else "Display Layout", fontWeight = FontWeight.Bold)
-                    Text(
-                        text = if (isArabic) "عرض الشبكة (المربعات)" else "Grid Layouts",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(gridModes) { mode ->
+                        items(LayoutMode.entries) { mode ->
                             FilterChip(
                                 selected = mode == layoutMode,
                                 onClick = { onSelectLayout(mode) },
@@ -1623,17 +1651,6 @@ private fun SettingsView(
                             )
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                    Text(
-                        text = if (isArabic) "عرض القائمة" else "List Layout",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
-                    FilterChip(
-                        selected = layoutMode == LayoutMode.LIST,
-                        onClick = { onSelectLayout(LayoutMode.LIST) },
-                        label = { Text(if (isArabic) LayoutMode.LIST.arLabel else LayoutMode.LIST.enLabel) }
-                    )
                 }
             }
         }
@@ -1689,47 +1706,28 @@ private fun SettingsView(
                         color = accent.color,
                         fontWeight = FontWeight.Medium
                     )
-                    Surface(
-                        color = Color(0xFF25D366).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                val uri = Uri.parse("https://wa.me/$WHATSAPP_PHONE_INTL")
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                            }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                color = Color(0xFF25D366),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Outlined.Chat,
-                                        contentDescription = "WhatsApp",
-                                        tint = Color.White
-                                    )
+                        Text(
+                            text = if (isArabic) "للتواصل" else "Contact",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    val uri = Uri.parse("https://wa.me/$WHATSAPP_PHONE_INTL")
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                                 }
-                            }
-                            Column {
-                                Text(
-                                    text = if (isArabic) "تواصل واتساب" else "WhatsApp Support",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = WHATSAPP_PHONE_DISPLAY,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp
-                                )
-                            }
+                        ) {
+                            CategorySquareBadge(
+                                name = "whatsapp",
+                                tileColor = accent.color,
+                                size = 38.dp
+                            )
                         }
                     }
                 }
@@ -1749,7 +1747,7 @@ private fun AdminView(
 ) {
     var urlText by remember(syncUrl) { mutableStateOf(syncUrl) }
     var categoryName by remember { mutableStateOf("") }
-    var subcategoryName by remember { mutableStateOf("عام") }
+    val subInputs = remember { mutableStateListOf("عام") }
 
     var editingCat by remember { mutableStateOf<CategoryItem?>(null) }
     var editName by remember { mutableStateOf("") }
@@ -1811,41 +1809,69 @@ private fun AdminView(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    OutlinedTextField(
-                        value = subcategoryName,
-                        onValueChange = { subcategoryName = it },
-                        label = { Text(if (isArabic) "التصنيف الفرعي (اختياري)" else "Subcategory") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+
+                    subInputs.forEachIndexed { index, subValue ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = subValue,
+                                onValueChange = { subInputs[index] = it },
+                                label = {
+                                    Text(if (isArabic) "تصنيف فرعي ${index + 1}" else "Subcategory ${index + 1}")
+                                },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                            if (subInputs.size > 1) {
+                                IconButton(onClick = { subInputs.removeAt(index) }) {
+                                    Icon(
+                                        Icons.Default.RemoveCircleOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedButton(onClick = { subInputs.add("") }) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isArabic) "إضافة تصنيف" else "Add Subcategory")
+                    }
+
                     Button(
                         onClick = {
                             val cleanCat = categoryName.trim()
                             if (cleanCat.isBlank()) return@Button
-                            val sub = subcategoryName.trim().ifBlank { "عام" }
+                            val subs = subInputs.map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("عام") }
                             val existingIdx = data.categories.indexOfFirst { it.name == cleanCat }
                             val updatedCats = if (existingIdx >= 0) {
                                 data.categories.toMutableList().apply {
                                     val old = this[existingIdx]
-                                    val mergedSubs = (old.subcategories + sub).distinct()
+                                    val mergedSubs = (old.subcategories + subs).distinct()
                                     this[existingIdx] = old.copy(subcategories = mergedSubs)
                                 }
                             } else {
                                 data.categories + CategoryItem(
                                     id = "cat_${System.currentTimeMillis()}",
                                     name = cleanCat,
-                                    subcategories = listOf(sub)
+                                    subcategories = subs
                                 )
                             }
                             val targetCat = updatedCats.first { it.name == cleanCat }
                             selectedCatId = targetCat.id
-                            selectedSub = sub
+                            selectedSub = subs.first()
                             onUpdateData(
                                 data.copy(categories = updatedCats),
-                                if (isArabic) "تمت إضافة القسم/التصنيف بنجاح" else "Category saved"
+                                if (isArabic) "تمت إضافة القسم والتصنيفات بنجاح" else "Category saved"
                             )
                             categoryName = ""
-                            subcategoryName = "عام"
+                            subInputs.clear()
+                            subInputs.add("عام")
                         }
                     ) {
                         Text(if (isArabic) "إضافة القسم" else "Save Category")
